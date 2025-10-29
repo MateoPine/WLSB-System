@@ -6,6 +6,7 @@ const healthRoutes = require('./routes/health');
 const internalRoutes = require('./routes/internal');
 const { connectRabbitMQ, closeRabbitMQ } = require('./config/rabbitmq');
 const outboxPublisher = require('./workers/outboxPublisher');
+const auditWorker = require('./workers/auditWorker');
 
 const app = express();
 
@@ -55,6 +56,9 @@ async function start() {
       
       // Start Outbox Publisher Worker
       await outboxPublisher.start();
+      
+      // Start Audit Worker
+      await auditWorker.start();
     }
     
     // Start HTTP server
@@ -76,22 +80,13 @@ process.on('SIGTERM', async () => {
   
   // Stop workers
   outboxPublisher.stop();
+  auditWorker.stop();
   
   // Close connections
   await sequelize.close();
   const { closeMongo } = require('./config/mongodb');
   await closeMongo();
   await closeRabbitMQ();
-  
-  process.exit(0);
-});
-
-process.on('SIGTERM', async () => {
-  console.log('[Core] SIGTERM received, shutting down gracefully...');
-  
-  await sequelize.close();
-  const { closeMongo } = require('./config/mongodb');
-  await closeMongo();
   
   process.exit(0);
 });

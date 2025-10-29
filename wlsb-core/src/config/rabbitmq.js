@@ -51,9 +51,20 @@ async function getChannel() {
   return channel;
 }
 
+// Create a new channel for consumers (workers need their own channels)
+async function createChannel() {
+  if (!connection) {
+    await connectRabbitMQ();
+  }
+  const newChannel = await connection.createChannel();
+  return newChannel;
+}
+
 async function publishEvent(routingKey, eventData) {
   try {
     const ch = await getChannel();
+    
+    console.log(`[RabbitMQ] 📤 Publishing with routing key: "${routingKey}"`);
     
     const message = Buffer.from(JSON.stringify(eventData));
     
@@ -102,6 +113,7 @@ async function closeRabbitMQ() {
 module.exports = {
   connectRabbitMQ,
   getChannel,
+  createChannel,
   publishEvent,
   closeRabbitMQ
 };
