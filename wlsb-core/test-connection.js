@@ -1,3 +1,4 @@
+// test-connection.js
 const config = require('./src/config/env');
 const mysql = require('mysql2/promise');
 

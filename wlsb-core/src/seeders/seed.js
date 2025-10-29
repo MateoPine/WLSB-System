@@ -2,6 +2,7 @@ const { sequelize, testConnection } = require('../config/database');
 const UserRepository = require('../repositories/UserRepository');
 const EventRepository = require('../repositories/EventRepository');
 const WalletRepository = require('../repositories/WalletRepository');
+const OddsRepository = require('../repositories/OddsRepository'); // ← AGREGAR
 
 async function seed() {
   try {
@@ -9,12 +10,7 @@ async function seed() {
     
     await testConnection();
     
-    // Clean existing data
-    console.log('[Seed] Cleaning existing data...');
-    await sequelize.sync({ force: true });
-    console.log('[Seed] ✅ Database cleaned');
-    
-    // 1. Crear usuarios
+    // 1. Crear usuarios (sin cambios)
     console.log('[Seed] Creating users...');
     
     const bettor1 = await UserRepository.create({
@@ -41,7 +37,7 @@ async function seed() {
     });
     console.log(`[Seed] ✅ Created admin: ${admin.email}`);
     
-    // 2. Cargar dinero a los apostadores
+    // 2. Cargar dinero (sin cambios)
     console.log('[Seed] Loading wallets...');
     
     await WalletRepository.incrementBalance(bettor1.id, 1000);
@@ -63,9 +59,16 @@ async function seed() {
       awayTeam: 'Peñarol',
       league: 'Primera División Uruguay',
       status: 'live',
-      startTime: new Date(now.getTime() - 30 * 60 * 1000) // Started 30min ago
+      startTime: new Date(now.getTime() - 30 * 60 * 1000)
     });
-    console.log(`[Seed] ✅ Created live event: ${event1.home_team} vs ${event1.away_team}`);
+    // Crear odds para evento 1
+    await OddsRepository.create({
+      eventId: event1.id,
+      home: 2.50,
+      draw: 3.20,
+      away: 2.80
+    });
+    console.log(`[Seed] ✅ Created live event: ${event1.home_team} vs ${event1.away_team} (odds: 2.50/3.20/2.80)`);
     
     const event2 = await EventRepository.create({
       externalId: 'evt_002',
@@ -73,9 +76,16 @@ async function seed() {
       awayTeam: 'Manchester City',
       league: 'Premier League',
       status: 'live',
-      startTime: new Date(now.getTime() - 60 * 60 * 1000) // Started 1h ago
+      startTime: new Date(now.getTime() - 60 * 60 * 1000)
     });
-    console.log(`[Seed] ✅ Created live event: ${event2.home_team} vs ${event2.away_team}`);
+    // Crear odds para evento 2
+    await OddsRepository.create({
+      eventId: event2.id,
+      home: 3.10,
+      draw: 3.40,
+      away: 2.20
+    });
+    console.log(`[Seed] ✅ Created live event: ${event2.home_team} vs ${event2.away_team} (odds: 3.10/3.40/2.20)`);
     
     const event3 = await EventRepository.create({
       externalId: 'evt_003',
@@ -85,7 +95,14 @@ async function seed() {
       status: 'upcoming',
       startTime: tomorrow
     });
-    console.log(`[Seed] ✅ Created upcoming event: ${event3.home_team} vs ${event3.away_team}`);
+    // Crear odds para evento 3
+    await OddsRepository.create({
+      eventId: event3.id,
+      home: 2.10,
+      draw: 3.50,
+      away: 3.20
+    });
+    console.log(`[Seed] ✅ Created upcoming event: ${event3.home_team} vs ${event3.away_team} (odds: 2.10/3.50/3.20)`);
     
     const event4 = await EventRepository.create({
       externalId: 'evt_004',
@@ -95,7 +112,14 @@ async function seed() {
       status: 'upcoming',
       startTime: nextWeek
     });
-    console.log(`[Seed] ✅ Created upcoming event: ${event4.home_team} vs ${event4.away_team}`);
+    // Crear odds para evento 4
+    await OddsRepository.create({
+      eventId: event4.id,
+      home: 1.80,
+      draw: 3.80,
+      away: 4.20
+    });
+    console.log(`[Seed] ✅ Created upcoming event: ${event4.home_team} vs ${event4.away_team} (odds: 1.80/3.80/4.20)`);
     
     // 4. Resumen
     console.log('\n[Seed] ✅ Seeding completed successfully!');
@@ -105,7 +129,7 @@ async function seed() {
     console.log('  - apostador2@test.com (bettor, $500)');
     console.log('  - fiscal@wlsb.com (fiscal)');
     console.log('  - admin@wlsb.com (admin)');
-    console.log('\nEvents created: 4');
+    console.log('\nEvents created: 4 (with odds)');
     console.log('  - 2 live events');
     console.log('  - 2 upcoming events');
     console.log('\n=== TESTING ===');

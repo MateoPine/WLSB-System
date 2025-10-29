@@ -13,7 +13,9 @@
   },
   "jest": {
     "testEnvironment": "node",
-    "setupFilesAfterEnv": ["<rootDir>/jest.setup.js"],
+    "setupFilesAfterEnv": [
+      "<rootDir>/jest.setup.js"
+    ],
     "coveragePathIgnorePatterns": [
       "/node_modules/"
     ],
@@ -30,6 +32,7 @@
   "author": "Tu Equipo",
   "license": "MIT",
   "dependencies": {
+    "amqplib": "^0.10.9",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
     "mongodb": "^6.3.0",

@@ -2,6 +2,8 @@ const express = require('express');
 const PlaceBetUseCase = require('../use-cases/PlaceBetUseCase');
 const GetBalanceUseCase = require('../use-cases/GetBalanceUseCase');
 const LoadWalletUseCase = require('../use-cases/LoadWalletUseCase');
+const EventRepository = require('../repositories/EventRepository');
+const { Odds } = require('../models');
 
 const router = express.Router();
 
@@ -100,5 +102,73 @@ router.post('/wallet/load', async (req, res) => {
     });
   }
 });
+
+/**
+* GET /internal/events
+ * 
+ * Listar eventos con sus odds
+ * Query params:
+ *   - status: 'live' | 'upcoming' | 'finished' (opcional)
+ */
+router.get('/events', async (req, res) => {
+  try {
+    const { status } = req.query;
+    
+    let events;
+    
+    if (status === 'live') {
+      events = await EventRepository.findLiveEvents();
+    } else if (status === 'upcoming') {
+      events = await EventRepository.findUpcomingEvents();
+    } else if (status === 'finished') {
+      events = await EventRepository.findByStatus('finished');
+    } else {
+      // Todos los eventos (sin filtro)
+      events = await EventRepository.findAll({});
+    }
+    
+    // Obtener odds para cada evento
+    const eventsWithOdds = await Promise.all(
+      events.map(async (event) => {
+        const odds = await Odds.findOne({ where: { event_id: event.id } });
+        
+        return {
+          id: event.id,
+          externalId: event.external_id,
+          homeTeam: event.home_team,
+          awayTeam: event.away_team,
+          league: event.league,
+          status: event.status,
+          startTime: event.start_time,
+          result: event.status === 'finished' ? {
+            home: event.result_home,
+            away: event.result_away
+          } : null,
+          odds: odds ? {
+            home: parseFloat(odds.home),
+            draw: parseFloat(odds.draw),
+            away: parseFloat(odds.away),
+            version: odds.version,
+            updatedAt: odds.updated_at
+          } : null
+        };
+      })
+    );
+    
+    res.json({
+      success: true,
+      count: eventsWithOdds.length,
+      events: eventsWithOdds
+    });
+    
+  } catch (error) {
+    console.error('[ListEvents] Error:', error.message);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
 
 module.exports = router;

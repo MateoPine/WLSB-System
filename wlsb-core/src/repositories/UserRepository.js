@@ -30,7 +30,8 @@ class UserRepository {
       role: userData.role || 'bettor'
     }, { transaction });
     
-      await Wallet.create({
+    // Crear wallet automáticamente
+    await Wallet.create({
       id: uuidv4(),
       user_id: userId,
       balance: 0.00

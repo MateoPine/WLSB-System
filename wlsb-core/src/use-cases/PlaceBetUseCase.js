@@ -3,6 +3,7 @@ const WalletRepository = require('../repositories/WalletRepository');
 const EventRepository = require('../repositories/EventRepository');
 const BetRepository = require('../repositories/BetRepository');
 const OutboxRepository = require('../repositories/OutboxRepository');
+const OddsRepository = require('../repositories/OddsRepository'); // ← AGREGAR
 
 class PlaceBetUseCase {
   
@@ -29,7 +30,16 @@ class PlaceBetUseCase {
         throw new Error('Event is not live. Cannot place bet');
       }
       
-      // 2. Verificar saldo suficiente
+      // 2. Obtener odds actuales
+      const odds = await OddsRepository.findByEventId(eventId);
+      
+      if (!odds) {
+        throw new Error('Odds not found for this event');
+      }
+      
+      const oddValue = this.getOddValue(odds, option);
+      
+      // 3. Verificar saldo suficiente
       const wallet = await WalletRepository.findByUserId(userId);
       
       if (!wallet) {
@@ -39,9 +49,6 @@ class PlaceBetUseCase {
       if (parseFloat(wallet.balance) < parseFloat(amount)) {
         throw new Error('Insufficient balance');
       }
-      
-      // 3. Obtener odd actual (por ahora hardcoded, luego viene de tabla odds)
-      const oddValue = this.getCurrentOdd(event, option);
       
       // 4. Crear apuesta
       const bet = await BetRepository.create({
@@ -82,16 +89,18 @@ class PlaceBetUseCase {
     });
   }
   
-  // Helper temporal: obtener odd actual (hardcoded)
-  getCurrentOdd(event, option) {
-    // TODO: Obtener de tabla odds cuando esté implementada
-    const mockOdds = {
-      home: 2.50,
-      draw: 3.20,
-      away: 2.80
-    };
-    
-    return mockOdds[option] || 1.00;
+  // Helper: obtener odd según la opción
+  getOddValue(odds, option) {
+    switch (option) {
+      case 'home':
+        return parseFloat(odds.home);
+      case 'draw':
+        return parseFloat(odds.draw);
+      case 'away':
+        return parseFloat(odds.away);
+      default:
+        throw new Error('Invalid option');
+    }
   }
 }
 

@@ -1,3 +1,5 @@
+// jest.setup.js
+// Configurar variables de entorno ANTES de cargar cualquier módulo
 process.env.NODE_ENV = 'test';
 process.env.MYSQL_HOST = 'localhost';
 process.env.MYSQL_PORT = '3306';

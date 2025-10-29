@@ -4,6 +4,8 @@ const { testConnection, sequelize } = require('./config/database');
 const { connectMongo } = require('./config/mongodb');
 const healthRoutes = require('./routes/health');
 const internalRoutes = require('./routes/internal');
+const { connectRabbitMQ, closeRabbitMQ } = require('./config/rabbitmq');
+const outboxPublisher = require('./workers/outboxPublisher');
 
 const app = express();
 
@@ -38,12 +40,24 @@ app.use((err, req, res, next) => {
   });
 });
 
+// Start server
 async function start() {
   try {
+    // Connect to databases
     console.log('[Core] Connecting to databases...');
-    await testConnection();
-    await connectMongo();
+    await testConnection(); // MySQL
+    await connectMongo();   // MongoDB
     
+    // Connect to RabbitMQ (solo si no estamos en test)
+    if (config.nodeEnv !== 'test') {
+      console.log('[Core] Connecting to RabbitMQ...');
+      await connectRabbitMQ();
+      
+      // Start Outbox Publisher Worker
+      await outboxPublisher.start();
+    }
+    
+    // Start HTTP server
     const port = config.port;
     app.listen(port, () => {
       console.log(`[Core] 🚀 Server running on port ${port}`);
@@ -55,6 +69,22 @@ async function start() {
     process.exit(1);
   }
 }
+
+// Graceful shutdown
+process.on('SIGTERM', async () => {
+  console.log('[Core] SIGTERM received, shutting down gracefully...');
+  
+  // Stop workers
+  outboxPublisher.stop();
+  
+  // Close connections
+  await sequelize.close();
+  const { closeMongo } = require('./config/mongodb');
+  await closeMongo();
+  await closeRabbitMQ();
+  
+  process.exit(0);
+});
 
 process.on('SIGTERM', async () => {
   console.log('[Core] SIGTERM received, shutting down gracefully...');

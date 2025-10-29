@@ -4,6 +4,12 @@ const { Op } = require('sequelize');
 
 class EventRepository {
   
+  async findAll() {
+    return await Event.findAll({
+      order: [['start_time', 'ASC']]
+    });
+  }
+  
   async findById(eventId) {
     return await Event.findByPk(eventId);
   }
