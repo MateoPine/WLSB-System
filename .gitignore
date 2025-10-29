@@ -1,0 +1,60 @@
+# Node modules
+node_modules/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Build / output
+dist/
+build/
+out/
+
+# Coverage
+coverage/
+coverage-final.json
+lcov.info
+lcov-report/
+
+# Test / tooling caches
+.nyc_output/
+.jest_cache/
+.vitest/
+
+# Environment files
+.env
+.env.*.local
+.env.test
+
+# Editor directories and files
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.code-workspace
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Misc caches
+.cache/
+parcel-cache/
+.cache-loader/
+tmp/
+temp/
+
+# npm pack
+*.tgz
+
+# Other
+.eslintcache
+
+# Note: keep `.env.example` tracked so newcomers have an env template
