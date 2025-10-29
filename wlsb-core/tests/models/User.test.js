@@ -1,7 +1,6 @@
 const { sequelize } = require('../../src/config/database');
 const UserRepository = require('../../src/repositories/UserRepository');
 
-// Setup completo con timeout
 beforeAll(async () => {
   try {
     await sequelize.authenticate();
@@ -10,7 +9,7 @@ beforeAll(async () => {
     console.error('Test setup failed:', error);
     throw error;
   }
-}, 15000); // ← Timeout de 15 segundos
+}, 15000);
 
 afterAll(async () => {
   try {

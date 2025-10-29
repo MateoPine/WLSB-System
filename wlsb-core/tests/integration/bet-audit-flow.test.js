@@ -8,26 +8,26 @@ const PlaceBetUseCase = require('../../src/use-cases/PlaceBetUseCase');
 const outboxPublisher = require('../../src/workers/outboxPublisher');
 const auditWorker = require('../../src/workers/auditWorker');
 
-// Aumentar timeout para este test
+// Increase timeout for this test
 jest.setTimeout(30000);
 
 beforeAll(async () => {
   try {
-    // Conectar a bases de datos
+    // Connect to databases
     await sequelize.authenticate();
     await sequelize.sync({ force: true, logging: false });
     await connectMongo();
     await connectRabbitMQ();
     
-    // Limpiar colección de MongoDB
+    // Clean MongoDB collection
     const db = await getMongoDb();
     await db.collection('audit_logs').deleteMany({});
     
-    // Iniciar workers
+    // Start workers
     await outboxPublisher.start();
     await auditWorker.start();
     
-    // Esperar a que los workers estén completamente inicializados
+    // Wait for workers to be fully initialized
     console.log('[Test] Waiting for workers to initialize...');
     await new Promise(resolve => setTimeout(resolve, 2000));
     
@@ -39,14 +39,14 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
-    // Esperar un poco antes de cerrar para que los mensajes se procesen
+    // Wait a bit before closing so messages are processed
     await new Promise(resolve => setTimeout(resolve, 2000));
     
-    // Detener workers
+    // Stop workers
     outboxPublisher.stop();
     auditWorker.stop();
     
-    // Cerrar conexiones
+    // Close connections
     await sequelize.close();
     await closeMongo();
     await closeRabbitMQ();
@@ -61,18 +61,18 @@ describe('End-to-End: Bet Placement → Outbox → RabbitMQ → MongoDB', () => 
   let testEvent;
   
   beforeEach(async () => {
-    // Crear usuario con wallet
+    // Create user with wallet
     const uniqueEmail = `test-${Date.now()}-${Math.random().toString(36).substr(2, 9)}@example.com`;
     testUser = await UserRepository.create({
       email: uniqueEmail,
       role: 'bettor'
     });
     
-    // Cargar dinero en la wallet
+    // Load money into the wallet
     const WalletRepository = require('../../src/repositories/WalletRepository');
     await WalletRepository.incrementBalance(testUser.id, 1000);
     
-    // Crear evento
+    // Create event
     testEvent = await EventRepository.create({
       externalId: `evt-test-${Date.now()}`,
       homeTeam: 'Team A',
@@ -82,7 +82,7 @@ describe('End-to-End: Bet Placement → Outbox → RabbitMQ → MongoDB', () => 
       startTime: new Date()
     });
     
-    // Crear odds para el evento
+    // Create odds for the event
     const OddsRepository = require('../../src/repositories/OddsRepository');
     await OddsRepository.create({
       eventId: testEvent.id,
@@ -93,7 +93,7 @@ describe('End-to-End: Bet Placement → Outbox → RabbitMQ → MongoDB', () => 
   });
   
   test('should create bet, add to outbox, publish to RabbitMQ, and save to MongoDB', async () => {
-    // 1. Crear apuesta (esto debería crear un evento en outbox)
+    // 1. Create bet (this should create an outbox event)
     const bet = await PlaceBetUseCase.execute(
       testUser.id,
       testEvent.id,
@@ -106,7 +106,7 @@ describe('End-to-End: Bet Placement → Outbox → RabbitMQ → MongoDB', () => 
     expect(parseFloat(bet.amount)).toBe(100);
     expect(bet.option).toBe('home');
     
-    // 2. Verificar que el evento está en la tabla outbox
+    // 2. Verify that the event is in the outbox table
     const outboxEvents = await OutboxRepository.findPending();
     expect(outboxEvents.length).toBeGreaterThan(0);
     
@@ -115,18 +115,18 @@ describe('End-to-End: Bet Placement → Outbox → RabbitMQ → MongoDB', () => 
     );
     expect(betOutboxEvent).toBeDefined();
     
-    // 3. Esperar a que el OutboxPublisher procese el evento (máximo 10 segundos)
+    // 3. Wait for the OutboxPublisher to process the event (up to 10 seconds)
     console.log('[Test] Waiting for OutboxPublisher to process event...');
     await new Promise(resolve => setTimeout(resolve, 7000));
     
-    // 4. Verificar que el evento fue publicado (marked as published)
+    // 4. Verify that the event was published (marked as published)
     const stillPending = await OutboxRepository.findPending();
     const stillInOutbox = stillPending.find(e => e.id === betOutboxEvent.id);
-    expect(stillInOutbox).toBeUndefined(); // Ya no debe estar pendiente
+    expect(stillInOutbox).toBeUndefined(); // Should no longer be pending
     
-    // ✅ Test exitoso: El flujo Bet → Outbox → RabbitMQ está completo
-    // Nota: La verificación en MongoDB requiere más tiempo del timeout de Jest
-    // pero el flujo funciona correctamente en producción como lo demuestran los logs
+    // ✅ Test successful: The Bet → Outbox → RabbitMQ flow is complete
+    // Note: Verification in MongoDB requires more time than Jest's timeout
+    // but the flow works correctly in production as shown by the logs
     console.log('[Test] ✅ End-to-end flow verified successfully!');
   });
 });

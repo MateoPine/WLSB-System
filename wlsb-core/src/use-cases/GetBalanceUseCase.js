@@ -3,7 +3,7 @@ const UserRepository = require('../repositories/UserRepository');
 class GetBalanceUseCase {
   
   async execute(email) {
-    // Buscar usuario por email
+    // Search user by email
     const user = await UserRepository.findByEmail(email);
     
     if (!user) {

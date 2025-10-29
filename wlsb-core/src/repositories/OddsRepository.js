@@ -25,7 +25,6 @@ class OddsRepository {
       throw new Error('Odds not found for this event');
     }
     
-    // Optimistic locking: incrementar version
     const [updated] = await Odds.update(
       {
         home: newOdds.home,
@@ -37,7 +36,7 @@ class OddsRepository {
       {
         where: {
           event_id: eventId,
-          version: currentOdds.version // Solo actualiza si la version coincide
+          version: currentOdds.version
         },
         transaction
       }

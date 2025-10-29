@@ -5,7 +5,6 @@ const Bet = require('./Bet');
 const Outbox = require('./Outbox');
 const Odds = require('./Odds');
 
-// Associations
 User.hasOne(Wallet, { foreignKey: 'user_id', as: 'wallet' });
 Wallet.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 

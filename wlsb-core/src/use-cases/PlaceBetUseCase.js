@@ -8,7 +8,6 @@ const OddsRepository = require('../repositories/OddsRepository'); // ← AGREGAR
 class PlaceBetUseCase {
   
   async execute(userId, eventId, option, amount) {
-    // Validaciones
     if (!['home', 'draw', 'away'].includes(option)) {
       throw new Error('Invalid bet option. Must be: home, draw, or away');
     }
@@ -17,9 +16,8 @@ class PlaceBetUseCase {
       throw new Error('Bet amount must be greater than 0');
     }
     
-    // Transacción
     return await sequelize.transaction(async (t) => {
-      // 1. Verificar evento existe y está en vivo
+      // 1. Verify the event exists and is live
       const event = await EventRepository.findById(eventId);
       
       if (!event) {
@@ -30,7 +28,7 @@ class PlaceBetUseCase {
         throw new Error('Event is not live. Cannot place bet');
       }
       
-      // 2. Obtener odds actuales
+      // 2. Obtain current odds for the event
       const odds = await OddsRepository.findByEventId(eventId);
       
       if (!odds) {
@@ -39,7 +37,7 @@ class PlaceBetUseCase {
       
       const oddValue = this.getOddValue(odds, option);
       
-      // 3. Verificar saldo suficiente
+      // 3. Verify user has sufficient balance
       const wallet = await WalletRepository.findByUserId(userId);
       
       if (!wallet) {
@@ -50,7 +48,7 @@ class PlaceBetUseCase {
         throw new Error('Insufficient balance');
       }
       
-      // 4. Crear apuesta
+      // 4. Create bet
       const bet = await BetRepository.create({
         userId,
         eventId,
@@ -59,10 +57,10 @@ class PlaceBetUseCase {
         oddValue
       }, t);
       
-      // 5. Descontar del wallet
+      // 5. Decrement wallet balance
       await WalletRepository.decrementBalance(userId, amount, t);
       
-      // 6. Registrar en outbox para auditoría
+      // 6. Register in outbox for auditing
       await OutboxRepository.create({
         aggregateId: bet.id,
         eventType: 'audit.bet.placed',
@@ -89,7 +87,6 @@ class PlaceBetUseCase {
     });
   }
   
-  // Helper: obtener odd según la opción
   getOddValue(odds, option) {
     switch (option) {
       case 'home':

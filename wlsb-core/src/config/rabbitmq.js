@@ -14,7 +14,6 @@ async function connectRabbitMQ() {
     console.log('[RabbitMQ] Connecting to:', config.rabbitmq.url);
     connection = await amqp.connect(config.rabbitmq.url);
     
-    // Handle connection errors
     connection.on('error', (err) => {
       console.error('[RabbitMQ] Connection error:', err);
     });
@@ -24,11 +23,9 @@ async function connectRabbitMQ() {
       connection = null;
       channel = null;
     });
-    
-    // Create channel
+
     channel = await connection.createChannel();
     
-    // Assert exchange (topic for event routing)
     await channel.assertExchange('events.topic', 'topic', {
       durable: true,
       autoDelete: false
@@ -51,7 +48,6 @@ async function getChannel() {
   return channel;
 }
 
-// Create a new channel for consumers (workers need their own channels)
 async function createChannel() {
   if (!connection) {
     await connectRabbitMQ();

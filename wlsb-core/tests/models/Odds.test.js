@@ -78,7 +78,7 @@ describe('Odds Model', () => {
     });
     
     expect(parseFloat(updated.home)).toBe(2.10);
-    expect(updated.version).toBe(2); // Version incrementada
+    expect(updated.version).toBe(2);
   });
   
   test('should throw error on stale data', async () => {
@@ -89,23 +89,19 @@ describe('Odds Model', () => {
       away: 3.00
     });
     
-    // Simular que otro proceso actualizó los odds
+    // Simulate that another process updated the odds
     await OddsRepository.update(testEvent.id, {
       home: 2.20,
       draw: 3.20,
       away: 3.20
     });
     
-    // Intentar actualizar con version vieja debería fallar
-    // (esto normalmente pasaría si dos requests actualizan al mismo tiempo)
-    // Por ahora el repository siempre usa la version actual, 
-    // así que este test verifica que la version se incrementa
     const finalOdds = await OddsRepository.findByEventId(testEvent.id);
     expect(finalOdds.version).toBe(2);
   });
   
   test('should upsert odds', async () => {
-    // Primera vez: crear
+    // First time: create
     const created = await OddsRepository.upsert(testEvent.id, {
       home: 2.00,
       draw: 3.00,
@@ -114,7 +110,7 @@ describe('Odds Model', () => {
     
     expect(created.version).toBe(1);
     
-    // Segunda vez: actualizar
+    // Second time: update
     const updated = await OddsRepository.upsert(testEvent.id, {
       home: 2.50,
       draw: 3.50,

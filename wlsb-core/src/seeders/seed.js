@@ -2,7 +2,7 @@ const { sequelize, testConnection } = require('../config/database');
 const UserRepository = require('../repositories/UserRepository');
 const EventRepository = require('../repositories/EventRepository');
 const WalletRepository = require('../repositories/WalletRepository');
-const OddsRepository = require('../repositories/OddsRepository'); // ← AGREGAR
+const OddsRepository = require('../repositories/OddsRepository');
 
 async function seed() {
   try {
@@ -10,7 +10,7 @@ async function seed() {
     
     await testConnection();
     
-    // 1. Crear usuarios (sin cambios)
+    // 1. Create users
     console.log('[Seed] Creating users...');
     
     const bettor1 = await UserRepository.create({
@@ -37,7 +37,7 @@ async function seed() {
     });
     console.log(`[Seed] ✅ Created admin: ${admin.email}`);
     
-    // 2. Cargar dinero (sin cambios)
+    // 2. Load wallets
     console.log('[Seed] Loading wallets...');
     
     await WalletRepository.incrementBalance(bettor1.id, 1000);
@@ -46,7 +46,7 @@ async function seed() {
     await WalletRepository.incrementBalance(bettor2.id, 500);
     console.log(`[Seed] ✅ Loaded $500 to ${bettor2.email}`);
     
-    // 3. Crear eventos
+    // 3. Create events
     console.log('[Seed] Creating events...');
     
     const now = new Date();
@@ -61,7 +61,7 @@ async function seed() {
       status: 'live',
       startTime: new Date(now.getTime() - 30 * 60 * 1000)
     });
-    // Crear odds para evento 1
+    // Create odds for event 1
     await OddsRepository.create({
       eventId: event1.id,
       home: 2.50,
@@ -78,7 +78,7 @@ async function seed() {
       status: 'live',
       startTime: new Date(now.getTime() - 60 * 60 * 1000)
     });
-    // Crear odds para evento 2
+    // Create odds for event 2
     await OddsRepository.create({
       eventId: event2.id,
       home: 3.10,
@@ -95,7 +95,7 @@ async function seed() {
       status: 'upcoming',
       startTime: tomorrow
     });
-    // Crear odds para evento 3
+    // Create odds for event 3
     await OddsRepository.create({
       eventId: event3.id,
       home: 2.10,
@@ -112,7 +112,7 @@ async function seed() {
       status: 'upcoming',
       startTime: nextWeek
     });
-    // Crear odds para evento 4
+    // Create odds for event 4
     await OddsRepository.create({
       eventId: event4.id,
       home: 1.80,
@@ -121,7 +121,7 @@ async function seed() {
     });
     console.log(`[Seed] ✅ Created upcoming event: ${event4.home_team} vs ${event4.away_team} (odds: 1.80/3.80/4.20)`);
     
-    // 4. Resumen
+    // 4. Summary
     console.log('\n[Seed] ✅ Seeding completed successfully!');
     console.log('\n=== SUMMARY ===');
     console.log('Users created: 4');

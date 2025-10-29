@@ -7,11 +7,9 @@ async function runMigrations() {
     await testConnection();
     
     console.log('[Migrations] Starting...');
-    
-    // Ejecutar migración 001
+   
     await migration001.up();
     
-    // Ejecutar migración 002
     await migration002.up();
     
     console.log('[Migrations] ✅ All migrations completed successfully');

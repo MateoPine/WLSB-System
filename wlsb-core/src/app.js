@@ -49,7 +49,7 @@ async function start() {
     await testConnection(); // MySQL
     await connectMongo();   // MongoDB
     
-    // Connect to RabbitMQ (solo si no estamos en test)
+    // Connect to RabbitMQ
     if (config.nodeEnv !== 'test') {
       console.log('[Core] Connecting to RabbitMQ...');
       await connectRabbitMQ();
@@ -64,7 +64,7 @@ async function start() {
     // Start HTTP server
     const port = config.port;
     app.listen(port, () => {
-      console.log(`[Core] 🚀 Server running on port ${port}`);
+      console.log(`[Core] Server running on port ${port}`);
       console.log(`[Core] Environment: ${config.nodeEnv}`);
       console.log(`[Core] Health check: http://localhost:${port}/health`);
     });

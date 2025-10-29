@@ -4,7 +4,7 @@ const { publishEvent } = require('../config/rabbitmq');
 class OutboxPublisher {
   constructor() {
     this.isRunning = false;
-    this.intervalMs = 5000; // 5 segundos
+    this.intervalMs = 5000;
     this.intervalId = null;
   }
   
@@ -18,10 +18,8 @@ class OutboxPublisher {
     console.log('[OutboxPublisher] 🚀 Starting worker...');
     console.log(`[OutboxPublisher] Polling every ${this.intervalMs}ms`);
     
-    // Ejecutar inmediatamente
     await this.processOutbox();
     
-    // Luego ejecutar cada 5 segundos
     this.intervalId = setInterval(async () => {
       await this.processOutbox();
     }, this.intervalMs);
@@ -29,11 +27,9 @@ class OutboxPublisher {
   
   async processOutbox() {
     try {
-      // Obtener eventos pendientes
       const pendingEvents = await OutboxRepository.findPending(100);
       
       if (pendingEvents.length === 0) {
-        // No hay eventos pendientes
         return;
       }
       
@@ -41,20 +37,16 @@ class OutboxPublisher {
       
       for (const event of pendingEvents) {
         try {
-          // Parsear payload
           const payload = JSON.parse(event.payload);
           
-          // Publicar a RabbitMQ
           await publishEvent(event.event_type, payload);
           
-          // Marcar como publicado
           await OutboxRepository.markAsPublished(event.id);
           
           console.log(`[OutboxPublisher] ✅ Published: ${event.event_type} (${event.aggregate_id})`);
           
         } catch (error) {
           console.error(`[OutboxPublisher] ❌ Failed to publish event ${event.id}:`, error.message);
-          // No marcar como publicado, se reintentará en el próximo ciclo
         }
       }
       

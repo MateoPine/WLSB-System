@@ -5,7 +5,6 @@ const OutboxRepository = require('../repositories/OutboxRepository');
 class LoadWalletUseCase {
   
   async execute(userId, amount, paymentToken) {
-    // Validaciones
     if (amount <= 0) {
       throw new Error('Amount must be greater than 0');
     }
@@ -14,20 +13,19 @@ class LoadWalletUseCase {
       throw new Error('Invalid payment token');
     }
     
-    // TODO: Integrar con Payment Adapter cuando esté listo
-    // Por ahora simulamos pago exitoso
+    // TODO: Integrate with Payment Adapter when ready
+    // For now simulate a successful payment
     const paymentResult = await this.mockPaymentCharge(paymentToken, amount);
     
     if (!paymentResult.success) {
       throw new Error('Payment failed: ' + paymentResult.error);
     }
     
-    // Transacción
     return await sequelize.transaction(async (t) => {
-      // 1. Incrementar balance
+        // 1. Increase wallet balance
       const wallet = await WalletRepository.incrementBalance(userId, amount, t);
-      
-      // 2. Registrar en outbox para auditoría
+        
+        // 2. Registrar en outbox para auditoría
       await OutboxRepository.create({
         aggregateId: userId,
         eventType: 'audit.wallet.loaded',
@@ -56,9 +54,9 @@ class LoadWalletUseCase {
     });
   }
   
-  // Mock de Payment Gateway (temporal)
+  // Mock of payment charge
   async mockPaymentCharge(token, amount) {
-    // Simular delay de procesamiento
+    // Simulate network delay
     await new Promise(resolve => setTimeout(resolve, 100));
     
     // 95% de éxito

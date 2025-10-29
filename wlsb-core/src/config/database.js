@@ -9,7 +9,7 @@ const sequelize = new Sequelize(
     host: config.mysql.host,
     port: config.mysql.port,
     dialect: 'mysql',
-    logging: config.nodeEnv === 'test' ? false : console.log, // ← Sin logs en tests
+    logging: config.nodeEnv === 'test' ? false : console.log,
     pool: {
       max: 10,
       min: 0,

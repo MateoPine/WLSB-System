@@ -5,7 +5,7 @@ async function up() {
   console.log('[Migration 002] Creating odds table...');
   
   try {
-    // Crear tabla odds
+    // Create the Odds table
     await Odds.sync({ force: false, alter: false });
     
     console.log('[Migration 002] ✅ Odds table created successfully');

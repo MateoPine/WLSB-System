@@ -17,7 +17,6 @@ router.post('/bets', async (req, res) => {
   try {
     const { userId, eventId, option, amount } = req.body;
     
-    // Validación de input
     if (!userId || !eventId || !option || !amount) {
       return res.status(400).json({
         error: 'Missing required fields: userId, eventId, option, amount'
@@ -123,11 +122,9 @@ router.get('/events', async (req, res) => {
     } else if (status === 'finished') {
       events = await EventRepository.findByStatus('finished');
     } else {
-      // Todos los eventos (sin filtro)
       events = await EventRepository.findAll({});
     }
     
-    // Obtener odds para cada evento
     const eventsWithOdds = await Promise.all(
       events.map(async (event) => {
         const odds = await Odds.findOne({ where: { event_id: event.id } });

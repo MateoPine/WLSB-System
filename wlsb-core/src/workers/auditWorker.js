@@ -49,7 +49,6 @@ class AuditWorker {
           console.log(`[AuditWorker] 📨 Received message: ${msg.fields.routingKey}`);
           const eventData = JSON.parse(msg.content.toString());
           
-          // Preparar documento para MongoDB
           const auditLog = {
             aggregateId: eventData.aggregateId,
             eventType: eventData.eventType,
@@ -60,11 +59,10 @@ class AuditWorker {
             routingKey: msg.fields.routingKey
           };
           
-          // Guardar en MongoDB
+          // Save to MongoDB
           await this.auditCollection.insertOne(auditLog);
           console.log(`[AuditWorker] ✅ Saved to MongoDB: ${eventData.eventType}`);
-          
-          // Acknowledge message
+
           this.channel.ack(msg);
           
         } catch (error) {
@@ -101,8 +99,7 @@ class AuditWorker {
       
       console.log(`[AuditWorker] Processing event: ${eventData.eventType}`);
       console.log(`[AuditWorker] Event data:`, JSON.stringify(eventData, null, 2));
-      
-      // Preparar documento para MongoDB
+
       const auditLog = {
         aggregateId: eventData.aggregateId,
         eventType: eventData.eventType,
@@ -113,12 +110,11 @@ class AuditWorker {
         routingKey: msg.fields.routingKey
       };
       
-      // Guardar en MongoDB
+      // Save to MongoDB
       await this.auditCollection.insertOne(auditLog);
       
       console.log(`[AuditWorker] ✅ Saved audit log: ${eventData.eventType} (${eventData.aggregateId})`);
       
-      // Acknowledge message
       this.channel.ack(msg);
       
     } catch (error) {
