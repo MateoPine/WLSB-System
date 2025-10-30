@@ -9,6 +9,7 @@ require('dotenv').config();
 const { sequelize } = require('./dist/config/database');
 const { connectMongo, getMongoDb, closeMongo } = require('./dist/config/mongodb');
 const { connectRabbitMQ, getChannel, publishEvent, closeRabbitMQ } = require('./dist/config/rabbitmq');
+const AuditLog = require('./dist/models/AuditLog').default;
 
 // Colores para la consola
 const colors = {
@@ -68,9 +69,11 @@ async function testMongoDB() {
   log('\n🔍', 'Testing MongoDB Connection...', colors.cyan + colors.bold);
   
   try {
-    // Conectar
-    const db = await connectMongo();
-    log('✅', 'MongoDB connection established successfully', colors.green);
+    // Conectar usando Mongoose
+    await connectMongo();
+    log('✅', 'MongoDB connection established successfully (Mongoose)', colors.green);
+    
+    const db = await getMongoDb();
     log('📊', `Database: ${db.databaseName}`, colors.cyan);
     
     // Listar colecciones
@@ -84,18 +87,17 @@ async function testMongoDB() {
       console.log('   (No collections yet)');
     }
     
-    // Verificar audit_logs collection
-    const auditLogs = db.collection('audit_logs');
-    const count = await auditLogs.countDocuments();
+    // Verificar audit_logs usando el modelo Mongoose
+    const count = await AuditLog.countDocuments();
     log('📈', `Audit logs count: ${count}`, colors.cyan);
     
     // Obtener algunos logs recientes si existen
     if (count > 0) {
-      const recentLogs = await auditLogs
+      const recentLogs = await AuditLog
         .find()
         .sort({ timestamp: -1 })
         .limit(3)
-        .toArray();
+        .lean();
       
       log('📝', 'Recent audit logs:', colors.cyan);
       recentLogs.forEach((log, index) => {
@@ -204,10 +206,8 @@ async function testFullIntegration() {
     log('⏳', 'Waiting for audit worker to process...', colors.yellow);
     await new Promise(resolve => setTimeout(resolve, 2000));
     
-    // Verificar en MongoDB
-    const db = await getMongoDb();
-    const auditLogs = db.collection('audit_logs');
-    const logEntry = await auditLogs.findOne({ 'data.userId': userId });
+    // Verificar en MongoDB usando Mongoose
+    const logEntry = await AuditLog.findOne({ 'data.userId': userId }).lean();
     
     if (logEntry) {
       log('✅', 'Audit log found in MongoDB!', colors.green);

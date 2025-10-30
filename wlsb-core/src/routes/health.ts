@@ -1,6 +1,6 @@
 import express, { Request, Response, Router } from 'express';
 import { sequelize } from '../config/database';
-import { getMongoDb } from '../config/mongodb';
+import { getMongoose } from '../config/mongodb';
 
 const router: Router = express.Router();
 
@@ -23,11 +23,14 @@ router.get('/health', async (_req: Request, res: Response) => {
     console.error('[Health] MySQL check failed:', (error as Error).message);
   }
   
-  // Check MongoDB
+  // Check MongoDB usando Mongoose
   try {
-    const db = await getMongoDb();
-    await db.admin().ping();
-    checks.dependencies.mongodb = 'ok';
+    const mongoose = await getMongoose();
+    if (mongoose.connection.readyState === 1) {
+      checks.dependencies.mongodb = 'ok';
+    } else {
+      throw new Error('MongoDB not connected');
+    }
   } catch (error) {
     checks.dependencies.mongodb = 'error';
     checks.status = 'degraded';

@@ -1,50 +1,52 @@
-import { MongoClient, Db } from 'mongodb';
+import mongoose from 'mongoose';
 import config from './env';
 
-let client: MongoClient | null = null;
-let db: Db | null = null;
+let isConnected = false;
 
-async function connectMongo(): Promise<Db> {
+async function connectMongo(): Promise<typeof mongoose> {
   try {
-    if (client) {
+    if (isConnected && mongoose.connection.readyState === 1) {
       console.log('[MongoDB] Already connected');
-      return db!;
+      return mongoose;
     }
     
-    client = new MongoClient(config.mongo.url);
-    await client.connect();
+    await mongoose.connect(config.mongo.url);
     
-    db = client.db();
+    isConnected = true;
     
-    const auditCollection = db.collection('audit_logs');
-    await auditCollection.createIndex({ timestamp: -1 });
-    await auditCollection.createIndex({ aggregateId: 1, eventType: 1 });
-    await auditCollection.createIndex({ 'actor.id': 1 });
+    console.log('[MongoDB] Connected successfully via Mongoose');
+    console.log('[MongoDB] Database:', mongoose.connection.db?.databaseName);
     
-    console.log('[MongoDB] Connected successfully');
-    console.log('[MongoDB] Indexes created on audit_logs collection');
+    // Los índices ahora se definen en el Schema del modelo AuditLog
     
-    return db;
+    return mongoose;
   } catch (error) {
     console.error('[MongoDB] Connection failed:', (error as Error).message);
+    isConnected = false;
     throw error;
   }
 }
 
-async function getMongoDb(): Promise<Db> {
-  if (!db) {
+async function getMongoose(): Promise<typeof mongoose> {
+  if (!isConnected || mongoose.connection.readyState !== 1) {
     return await connectMongo();
   }
-  return db;
+  return mongoose;
 }
 
 async function closeMongo(): Promise<void> {
-  if (client) {
-    await client.close();
-    client = null;
-    db = null;
+  if (isConnected) {
+    await mongoose.connection.close();
+    isConnected = false;
     console.log('[MongoDB] Connection closed');
   }
 }
 
-export { connectMongo, getMongoDb, closeMongo };
+// Mantener compatibilidad con código que usa getMongoDb
+async function getMongoDb() {
+  await getMongoose();
+  return mongoose.connection.db;
+}
+
+export { connectMongo, getMongoose, getMongoDb, closeMongo };
+

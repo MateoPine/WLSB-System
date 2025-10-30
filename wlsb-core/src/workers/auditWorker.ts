@@ -1,28 +1,14 @@
 import * as amqp from 'amqplib';
 import { createChannel } from '../config/rabbitmq';
-import { getMongoDb } from '../config/mongodb';
-import { Collection } from 'mongodb';
+import { connectMongo } from '../config/mongodb';
+import AuditLog from '../models/AuditLog';
 
 type AmqpChannel = amqp.Channel;
-
-interface AuditLog {
-  aggregateId: string;
-  eventType: string;
-  timestamp: Date;
-  actor: {
-    id: string;
-    role: string;
-  };
-  payload: any;
-  source: string;
-  routingKey: string;
-}
 
 class AuditWorker {
   private isRunning: boolean = false;
   private queueName: string = 'audit_logs_queue';
   private channel: AmqpChannel | null = null;
-  private auditCollection: Collection<AuditLog> | null = null;
   
   async start(): Promise<void> {
     if (this.isRunning) {
@@ -35,8 +21,7 @@ class AuditWorker {
       console.log('[AuditWorker] 🚀 Starting worker...');
       
       this.channel = await createChannel();
-      const db = await getMongoDb();
-      this.auditCollection = db.collection<AuditLog>('audit_logs');
+      await connectMongo();
       
       // Assert queue
       await this.channel.assertQueue(this.queueName, {
@@ -64,18 +49,24 @@ class AuditWorker {
           console.log(`[AuditWorker] 📨 Received message: ${msg.fields.routingKey}`);
           const eventData = JSON.parse(msg.content.toString());
           
-          const auditLog: AuditLog = {
+          // Crear documento usando modelo Mongoose
+          const auditLog = new AuditLog({
             aggregateId: eventData.aggregateId,
+            aggregateType: eventData.aggregateType,
             eventType: eventData.eventType,
-            timestamp: new Date(),
+            data: eventData.data || eventData.payload || eventData,
+            metadata: {
+              timestamp: new Date(),
+              source: eventData.source || eventData.metadata?.source || 'core',
+              correlationId: eventData.metadata?.correlationId,
+              ...eventData.metadata
+            },
             actor: eventData.actor,
-            payload: eventData.payload,
-            source: eventData.source || 'core',
-            routingKey: msg.fields.routingKey
-          };
+            timestamp: new Date()
+          });
           
-          // Save to MongoDB
-          await this.auditCollection!.insertOne(auditLog);
+          // Save to MongoDB usando Mongoose
+          await auditLog.save();
           console.log(`[AuditWorker] ✅ Saved to MongoDB: ${eventData.eventType}`);
 
           this.channel!.ack(msg);
