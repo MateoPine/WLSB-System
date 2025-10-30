@@ -1,10 +1,22 @@
-const { sequelize } = require('../config/database');
-const WalletRepository = require('../repositories/WalletRepository');
-const OutboxRepository = require('../repositories/OutboxRepository');
+import { sequelize } from '../config/database';
+import WalletRepository from '../repositories/WalletRepository';
+import OutboxRepository from '../repositories/OutboxRepository';
+
+interface PaymentResult {
+  success: boolean;
+  transactionId?: string;
+  error?: string;
+}
+
+interface LoadWalletResult {
+  success: boolean;
+  transactionId: string;
+  newBalance: number;
+}
 
 class LoadWalletUseCase {
   
-  async execute(userId, amount, paymentToken) {
+  async execute(userId: string, amount: number, paymentToken: string): Promise<LoadWalletResult> {
     if (amount <= 0) {
       throw new Error('Amount must be greater than 0');
     }
@@ -22,10 +34,10 @@ class LoadWalletUseCase {
     }
     
     return await sequelize.transaction(async (t) => {
-        // 1. Increase wallet balance
+      // 1. Increase wallet balance
       const wallet = await WalletRepository.incrementBalance(userId, amount, t);
         
-        // 2. Registrar en outbox para auditoría
+      // 2. Register in outbox for auditing
       await OutboxRepository.create({
         aggregateId: userId,
         eventType: 'audit.wallet.loaded',
@@ -48,18 +60,18 @@ class LoadWalletUseCase {
       
       return {
         success: true,
-        transactionId: paymentResult.transactionId,
-        newBalance: parseFloat(wallet.balance)
+        transactionId: paymentResult.transactionId!,
+        newBalance: parseFloat(wallet.balance.toString())
       };
     });
   }
   
   // Mock of payment charge
-  async mockPaymentCharge(token, amount) {
+  private async mockPaymentCharge(_token: string, _amount: number): Promise<PaymentResult> {
     // Simulate network delay
     await new Promise(resolve => setTimeout(resolve, 100));
     
-    // 95% de éxito
+    // 95% success rate
     if (Math.random() < 0.95) {
       return {
         success: true,
@@ -74,4 +86,4 @@ class LoadWalletUseCase {
   }
 }
 
-module.exports = new LoadWalletUseCase();
+export default new LoadWalletUseCase();

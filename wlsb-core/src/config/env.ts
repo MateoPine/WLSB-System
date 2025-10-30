@@ -1,10 +1,30 @@
-require('dotenv').config({
+import dotenv from 'dotenv';
+
+dotenv.config({
   path: process.env.NODE_ENV === 'test' ? '.env.test' : '.env'
 });
 
-module.exports = {
+export interface Config {
+  nodeEnv: string;
+  port: number;
+  mysql: {
+    host: string;
+    port: number;
+    user: string;
+    password: string;
+    database: string;
+  };
+  mongo: {
+    url: string;
+  };
+  rabbitmq: {
+    url: string;
+  };
+}
+
+const config: Config = {
   nodeEnv: process.env.NODE_ENV || 'development',
-  port: process.env.PORT || 3000,
+  port: parseInt(process.env.PORT || '3000'),
   
   mysql: {
     host: process.env.MYSQL_HOST || 'localhost',
@@ -22,3 +42,5 @@ module.exports = {
     url: process.env.RABBITMQ_URL || 'amqp://localhost:5672'
   }
 };
+
+export default config;

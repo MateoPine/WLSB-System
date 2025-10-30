@@ -1,20 +1,29 @@
-const express = require('express');
-const config = require('./config/env');
-const { testConnection, sequelize } = require('./config/database');
-const { connectMongo } = require('./config/mongodb');
-const healthRoutes = require('./routes/health');
-const internalRoutes = require('./routes/internal');
-const { connectRabbitMQ, closeRabbitMQ } = require('./config/rabbitmq');
-const outboxPublisher = require('./workers/outboxPublisher');
-const auditWorker = require('./workers/auditWorker');
+import express, { Request, Response, NextFunction, Application } from 'express';
+import config from './config/env';
+import { testConnection, sequelize } from './config/database';
+import { connectMongo, closeMongo } from './config/mongodb';
+import healthRoutes from './routes/health';
+import internalRoutes from './routes/internal';
+import { connectRabbitMQ, closeRabbitMQ } from './config/rabbitmq';
+import outboxPublisher from './workers/outboxPublisher';
+import auditWorker from './workers/auditWorker';
 
-const app = express();
+const app: Application = express();
+
+// Extend Express Request type
+declare global {
+  namespace Express {
+    interface Request {
+      requestId?: string;
+    }
+  }
+}
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.use((req, res, next) => {
-  const requestId = req.headers['x-request-id'] || 
+app.use((req: Request, _res: Response, next: NextFunction) => {
+  const requestId = req.headers['x-request-id'] as string || 
                     `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
   req.requestId = requestId;
   
@@ -25,14 +34,14 @@ app.use((req, res, next) => {
 app.use('/', healthRoutes);
 app.use('/internal', internalRoutes);
 
-app.use((req, res) => {
+app.use((req: Request, res: Response) => {
   res.status(404).json({
     error: 'Not Found',
     message: `Route ${req.method} ${req.path} not found`
   });
 });
 
-app.use((err, req, res, next) => {
+app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
   console.error('[Error]', err);
   
   res.status(err.status || 500).json({
@@ -42,7 +51,7 @@ app.use((err, req, res, next) => {
 });
 
 // Start server
-async function start() {
+async function start(): Promise<void> {
   try {
     // Connect to databases
     console.log('[Core] Connecting to databases...');
@@ -80,11 +89,10 @@ process.on('SIGTERM', async () => {
   
   // Stop workers
   outboxPublisher.stop();
-  auditWorker.stop();
+  await auditWorker.stop();
   
   // Close connections
   await sequelize.close();
-  const { closeMongo } = require('./config/mongodb');
   await closeMongo();
   await closeRabbitMQ();
   
@@ -95,4 +103,4 @@ if (require.main === module) {
   start();
 }
 
-module.exports = app;
+export default app;

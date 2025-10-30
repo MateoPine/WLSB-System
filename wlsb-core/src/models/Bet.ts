@@ -1,7 +1,36 @@
-const { DataTypes } = require('sequelize');
-const { sequelize } = require('../config/database');
+import { DataTypes, Model, Optional } from 'sequelize';
+import { sequelize } from '../config/database';
 
-const Bet = sequelize.define('Bet', {
+interface BetAttributes {
+  id: string;
+  user_id: string;
+  event_id: string;
+  option: 'home' | 'draw' | 'away';
+  amount: number;
+  odd_value: number;
+  potential_win: number;
+  status: 'pending' | 'won' | 'lost';
+  placed_at: Date;
+}
+
+interface BetCreationAttributes extends Optional<BetAttributes, 'id' | 'status' | 'placed_at'> {}
+
+class Bet extends Model<BetAttributes, BetCreationAttributes> implements BetAttributes {
+  public id!: string;
+  public user_id!: string;
+  public event_id!: string;
+  public option!: 'home' | 'draw' | 'away';
+  public amount!: number;
+  public odd_value!: number;
+  public potential_win!: number;
+  public status!: 'pending' | 'won' | 'lost';
+  public placed_at!: Date;
+
+  public readonly createdAt!: Date;
+  public readonly updatedAt!: Date;
+}
+
+Bet.init({
   id: {
     type: DataTypes.UUID,
     defaultValue: DataTypes.UUIDV4,
@@ -55,6 +84,7 @@ const Bet = sequelize.define('Bet', {
     defaultValue: DataTypes.NOW
   }
 }, {
+  sequelize,
   tableName: 'bets',
   timestamps: false,
   indexes: [
@@ -63,4 +93,4 @@ const Bet = sequelize.define('Bet', {
   ]
 });
 
-module.exports = Bet;
+export default Bet;

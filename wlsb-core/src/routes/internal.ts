@@ -1,11 +1,11 @@
-const express = require('express');
-const PlaceBetUseCase = require('../use-cases/PlaceBetUseCase');
-const GetBalanceUseCase = require('../use-cases/GetBalanceUseCase');
-const LoadWalletUseCase = require('../use-cases/LoadWalletUseCase');
-const EventRepository = require('../repositories/EventRepository');
-const { Odds } = require('../models');
+import express, { Request, Response, Router } from 'express';
+import PlaceBetUseCase from '../use-cases/PlaceBetUseCase';
+import GetBalanceUseCase from '../use-cases/GetBalanceUseCase';
+import LoadWalletUseCase from '../use-cases/LoadWalletUseCase';
+import EventRepository from '../repositories/EventRepository';
+import { Odds } from '../models';
 
-const router = express.Router();
+const router: Router = express.Router();
 
 /**
  * POST /internal/bets
@@ -13,14 +13,15 @@ const router = express.Router();
  * Crear una apuesta
  * Body: { userId, eventId, option, amount }
  */
-router.post('/bets', async (req, res) => {
+router.post('/bets', async (req: Request, res: Response): Promise<void> => {
   try {
     const { userId, eventId, option, amount } = req.body;
     
     if (!userId || !eventId || !option || !amount) {
-      return res.status(400).json({
+      res.status(400).json({
         error: 'Missing required fields: userId, eventId, option, amount'
       });
+      return;
     }
     
     const bet = await PlaceBetUseCase.execute(userId, eventId, option, parseFloat(amount));
@@ -31,18 +32,18 @@ router.post('/bets', async (req, res) => {
         id: bet.id,
         eventId: bet.event_id,
         option: bet.option,
-        amount: parseFloat(bet.amount),
-        oddValue: parseFloat(bet.odd_value),
-        potentialWin: parseFloat(bet.potential_win),
+        amount: parseFloat(bet.amount.toString()),
+        oddValue: parseFloat(bet.odd_value.toString()),
+        potentialWin: parseFloat(bet.potential_win.toString()),
         status: bet.status,
         placedAt: bet.placed_at
       }
     });
   } catch (error) {
-    console.error('[PlaceBet] Error:', error.message);
+    console.error('[PlaceBet] Error:', (error as Error).message);
     res.status(400).json({
       success: false,
-      error: error.message
+      error: (error as Error).message
     });
   }
 });
@@ -52,7 +53,7 @@ router.post('/bets', async (req, res) => {
  * 
  * Obtener balance de usuario por email
  */
-router.get('/wallet/:email', async (req, res) => {
+router.get('/wallet/:email', async (req: Request, res: Response) => {
   try {
     const { email } = req.params;
     
@@ -63,13 +64,13 @@ router.get('/wallet/:email', async (req, res) => {
       ...balance
     });
   } catch (error) {
-    console.error('[GetBalance] Error:', error.message);
+    console.error('[GetBalance] Error:', (error as Error).message);
     
-    const statusCode = error.message.includes('not found') ? 404 : 400;
+    const statusCode = (error as Error).message.includes('not found') ? 404 : 400;
     
     res.status(statusCode).json({
       success: false,
-      error: error.message
+      error: (error as Error).message
     });
   }
 });
@@ -80,36 +81,37 @@ router.get('/wallet/:email', async (req, res) => {
  * Cargar dinero a wallet
  * Body: { userId, amount, token }
  */
-router.post('/wallet/load', async (req, res) => {
+router.post('/wallet/load', async (req: Request, res: Response): Promise<void> => {
   try {
     const { userId, amount, token } = req.body;
     
     if (!userId || !amount || !token) {
-      return res.status(400).json({
+      res.status(400).json({
         error: 'Missing required fields: userId, amount, token'
       });
+      return;
     }
     
     const result = await LoadWalletUseCase.execute(userId, parseFloat(amount), token);
     
     res.json(result);
   } catch (error) {
-    console.error('[LoadWallet] Error:', error.message);
+    console.error('[LoadWallet] Error:', (error as Error).message);
     res.status(400).json({
       success: false,
-      error: error.message
+      error: (error as Error).message
     });
   }
 });
 
 /**
-* GET /internal/events
+ * GET /internal/events
  * 
  * Listar eventos con sus odds
  * Query params:
  *   - status: 'live' | 'upcoming' | 'finished' (opcional)
  */
-router.get('/events', async (req, res) => {
+router.get('/events', async (req: Request, res: Response) => {
   try {
     const { status } = req.query;
     
@@ -122,7 +124,7 @@ router.get('/events', async (req, res) => {
     } else if (status === 'finished') {
       events = await EventRepository.findByStatus('finished');
     } else {
-      events = await EventRepository.findAll({});
+      events = await EventRepository.findAll();
     }
     
     const eventsWithOdds = await Promise.all(
@@ -142,9 +144,9 @@ router.get('/events', async (req, res) => {
             away: event.result_away
           } : null,
           odds: odds ? {
-            home: parseFloat(odds.home),
-            draw: parseFloat(odds.draw),
-            away: parseFloat(odds.away),
+            home: parseFloat(odds.home.toString()),
+            draw: parseFloat(odds.draw.toString()),
+            away: parseFloat(odds.away.toString()),
             version: odds.version,
             updatedAt: odds.updated_at
           } : null
@@ -159,13 +161,12 @@ router.get('/events', async (req, res) => {
     });
     
   } catch (error) {
-    console.error('[ListEvents] Error:', error.message);
+    console.error('[ListEvents] Error:', (error as Error).message);
     res.status(500).json({
       success: false,
-      error: error.message
+      error: (error as Error).message
     });
   }
 });
 
-
-module.exports = router;
+export default router;

@@ -1,10 +1,13 @@
-const amqp = require('amqplib');
-const config = require('./env');
+import * as amqp from 'amqplib';
+import config from './env';
 
-let connection = null;
-let channel = null;
+type AmqpConnection = any; // Use any for connection due to type issues
+type AmqpChannel = amqp.Channel;
 
-async function connectRabbitMQ() {
+let connection: AmqpConnection | null = null;
+let channel: AmqpChannel | null = null;
+
+async function connectRabbitMQ(): Promise<AmqpChannel> {
   try {
     if (connection && channel) {
       console.log('[RabbitMQ] Already connected');
@@ -14,7 +17,7 @@ async function connectRabbitMQ() {
     console.log('[RabbitMQ] Connecting to:', config.rabbitmq.url);
     connection = await amqp.connect(config.rabbitmq.url);
     
-    connection.on('error', (err) => {
+    connection.on('error', (err: Error) => {
       console.error('[RabbitMQ] Connection error:', err);
     });
     
@@ -26,6 +29,10 @@ async function connectRabbitMQ() {
 
     channel = await connection.createChannel();
     
+    if (!channel) {
+      throw new Error('Failed to create channel');
+    }
+    
     await channel.assertExchange('events.topic', 'topic', {
       durable: true,
       autoDelete: false
@@ -36,19 +43,19 @@ async function connectRabbitMQ() {
     
     return channel;
   } catch (error) {
-    console.error('[RabbitMQ] Connection failed:', error.message);
+    console.error('[RabbitMQ] Connection failed:', (error as Error).message);
     throw error;
   }
 }
 
-async function getChannel() {
+async function getChannel(): Promise<AmqpChannel> {
   if (!channel) {
     return await connectRabbitMQ();
   }
   return channel;
 }
 
-async function createChannel() {
+async function createChannel(): Promise<AmqpChannel> {
   if (!connection) {
     await connectRabbitMQ();
   }
@@ -56,7 +63,7 @@ async function createChannel() {
   return newChannel;
 }
 
-async function publishEvent(routingKey, eventData) {
+async function publishEvent(routingKey: string, eventData: any): Promise<boolean> {
   try {
     const ch = await getChannel();
     
@@ -83,12 +90,12 @@ async function publishEvent(routingKey, eventData) {
     
     return published;
   } catch (error) {
-    console.error(`[RabbitMQ] ❌ Failed to publish ${routingKey}:`, error.message);
+    console.error(`[RabbitMQ] ❌ Failed to publish ${routingKey}:`, (error as Error).message);
     throw error;
   }
 }
 
-async function closeRabbitMQ() {
+async function closeRabbitMQ(): Promise<void> {
   try {
     if (channel) {
       await channel.close();
@@ -106,7 +113,7 @@ async function closeRabbitMQ() {
   }
 }
 
-module.exports = {
+export {
   connectRabbitMQ,
   getChannel,
   createChannel,

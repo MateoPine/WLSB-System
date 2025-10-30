@@ -1,10 +1,10 @@
-const { sequelize, testConnection } = require('../config/database');
-const UserRepository = require('../repositories/UserRepository');
-const EventRepository = require('../repositories/EventRepository');
-const WalletRepository = require('../repositories/WalletRepository');
-const OddsRepository = require('../repositories/OddsRepository');
+import { testConnection } from '../config/database';
+import UserRepository from '../repositories/UserRepository';
+import EventRepository from '../repositories/EventRepository';
+import WalletRepository from '../repositories/WalletRepository';
+import OddsRepository from '../repositories/OddsRepository';
 
-async function seed() {
+async function seed(): Promise<void> {
   try {
     console.log('[Seed] Starting...');
     

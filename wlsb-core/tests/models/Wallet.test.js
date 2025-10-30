@@ -1,6 +1,6 @@
 const { sequelize } = require('../../src/config/database');
-const UserRepository = require('../../src/repositories/UserRepository');
-const WalletRepository = require('../../src/repositories/WalletRepository');
+const UserRepository = require('../../src/repositories/UserRepository').default;
+const WalletRepository = require('../../src/repositories/WalletRepository').default;
 
 beforeAll(async () => {
   try {

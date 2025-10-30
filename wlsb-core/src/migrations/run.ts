@@ -1,8 +1,8 @@
-const { testConnection } = require('../config/database');
-const migration001 = require('./001-initial-schema');
-const migration002 = require('./002-add-odds');
+import { testConnection } from '../config/database';
+import * as migration001 from './001-initial-schema';
+import * as migration002 from './002-add-odds';
 
-async function runMigrations() {
+async function runMigrations(): Promise<void> {
   try {
     await testConnection();
     

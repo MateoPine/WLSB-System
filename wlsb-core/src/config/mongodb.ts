@@ -1,14 +1,14 @@
-const { MongoClient } = require('mongodb');
-const config = require('./env');
+import { MongoClient, Db } from 'mongodb';
+import config from './env';
 
-let client = null;
-let db = null;
+let client: MongoClient | null = null;
+let db: Db | null = null;
 
-async function connectMongo() {
+async function connectMongo(): Promise<Db> {
   try {
     if (client) {
       console.log('[MongoDB] Already connected');
-      return db;
+      return db!;
     }
     
     client = new MongoClient(config.mongo.url);
@@ -26,19 +26,19 @@ async function connectMongo() {
     
     return db;
   } catch (error) {
-    console.error('[MongoDB] Connection failed:', error.message);
+    console.error('[MongoDB] Connection failed:', (error as Error).message);
     throw error;
   }
 }
 
-async function getMongoDb() {
+async function getMongoDb(): Promise<Db> {
   if (!db) {
     return await connectMongo();
   }
   return db;
 }
 
-async function closeMongo() {
+async function closeMongo(): Promise<void> {
   if (client) {
     await client.close();
     client = null;
@@ -47,4 +47,4 @@ async function closeMongo() {
   }
 }
 
-module.exports = { connectMongo, getMongoDb, closeMongo };
+export { connectMongo, getMongoDb, closeMongo };

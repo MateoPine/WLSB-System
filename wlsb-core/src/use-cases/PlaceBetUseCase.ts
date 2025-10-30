@@ -1,13 +1,15 @@
-const { sequelize } = require('../config/database');
-const WalletRepository = require('../repositories/WalletRepository');
-const EventRepository = require('../repositories/EventRepository');
-const BetRepository = require('../repositories/BetRepository');
-const OutboxRepository = require('../repositories/OutboxRepository');
-const OddsRepository = require('../repositories/OddsRepository'); // ← AGREGAR
+import { sequelize } from '../config/database';
+import WalletRepository from '../repositories/WalletRepository';
+import EventRepository from '../repositories/EventRepository';
+import BetRepository from '../repositories/BetRepository';
+import OutboxRepository from '../repositories/OutboxRepository';
+import OddsRepository from '../repositories/OddsRepository';
+import Odds from '../models/Odds';
+import Bet from '../models/Bet';
 
 class PlaceBetUseCase {
   
-  async execute(userId, eventId, option, amount) {
+  async execute(userId: string, eventId: string, option: 'home' | 'draw' | 'away', amount: number): Promise<Bet> {
     if (!['home', 'draw', 'away'].includes(option)) {
       throw new Error('Invalid bet option. Must be: home, draw, or away');
     }
@@ -44,7 +46,7 @@ class PlaceBetUseCase {
         throw new Error('Wallet not found');
       }
       
-      if (parseFloat(wallet.balance) < parseFloat(amount)) {
+      if (parseFloat(wallet.balance.toString()) < parseFloat(amount.toString())) {
         throw new Error('Insufficient balance');
       }
       
@@ -87,18 +89,18 @@ class PlaceBetUseCase {
     });
   }
   
-  getOddValue(odds, option) {
+  private getOddValue(odds: Odds, option: 'home' | 'draw' | 'away'): number {
     switch (option) {
       case 'home':
-        return parseFloat(odds.home);
+        return parseFloat(odds.home.toString());
       case 'draw':
-        return parseFloat(odds.draw);
+        return parseFloat(odds.draw.toString());
       case 'away':
-        return parseFloat(odds.away);
+        return parseFloat(odds.away.toString());
       default:
         throw new Error('Invalid option');
     }
   }
 }
 
-module.exports = new PlaceBetUseCase();
+export default new PlaceBetUseCase();

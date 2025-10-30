@@ -1,14 +1,12 @@
-const OutboxRepository = require('../repositories/OutboxRepository');
-const { publishEvent } = require('../config/rabbitmq');
+import OutboxRepository from '../repositories/OutboxRepository';
+import { publishEvent } from '../config/rabbitmq';
 
 class OutboxPublisher {
-  constructor() {
-    this.isRunning = false;
-    this.intervalMs = 5000;
-    this.intervalId = null;
-  }
+  private isRunning: boolean = false;
+  private intervalMs: number = 5000;
+  private intervalId: NodeJS.Timeout | null = null;
   
-  async start() {
+  async start(): Promise<void> {
     if (this.isRunning) {
       console.log('[OutboxPublisher] Already running');
       return;
@@ -25,7 +23,7 @@ class OutboxPublisher {
     }, this.intervalMs);
   }
   
-  async processOutbox() {
+  private async processOutbox(): Promise<void> {
     try {
       const pendingEvents = await OutboxRepository.findPending(100);
       
@@ -46,7 +44,7 @@ class OutboxPublisher {
           console.log(`[OutboxPublisher] ✅ Published: ${event.event_type} (${event.aggregate_id})`);
           
         } catch (error) {
-          console.error(`[OutboxPublisher] ❌ Failed to publish event ${event.id}:`, error.message);
+          console.error(`[OutboxPublisher] ❌ Failed to publish event ${event.id}:`, (error as Error).message);
         }
       }
       
@@ -55,7 +53,7 @@ class OutboxPublisher {
     }
   }
   
-  stop() {
+  stop(): void {
     if (this.intervalId) {
       clearInterval(this.intervalId);
       this.intervalId = null;
@@ -69,4 +67,4 @@ class OutboxPublisher {
 // Singleton
 const outboxPublisher = new OutboxPublisher();
 
-module.exports = outboxPublisher;
+export default outboxPublisher;

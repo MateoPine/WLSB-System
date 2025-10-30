@@ -1,16 +1,16 @@
-const express = require('express');
-const { sequelize } = require('../config/database');
-const { getMongoDb } = require('../config/mongodb');
+import express, { Request, Response, Router } from 'express';
+import { sequelize } from '../config/database';
+import { getMongoDb } from '../config/mongodb';
 
-const router = express.Router();
+const router: Router = express.Router();
 
-router.get('/health', async (req, res) => {
+router.get('/health', async (_req: Request, res: Response) => {
   const checks = {
     status: 'ok',
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
     service: 'wlsb-core',
-    dependencies: {}
+    dependencies: {} as Record<string, string>
   };
   
   // Check MySQL
@@ -20,7 +20,7 @@ router.get('/health', async (req, res) => {
   } catch (error) {
     checks.dependencies.mysql = 'error';
     checks.status = 'unhealthy';
-    console.error('[Health] MySQL check failed:', error.message);
+    console.error('[Health] MySQL check failed:', (error as Error).message);
   }
   
   // Check MongoDB
@@ -31,7 +31,7 @@ router.get('/health', async (req, res) => {
   } catch (error) {
     checks.dependencies.mongodb = 'error';
     checks.status = 'degraded';
-    console.error('[Health] MongoDB check failed:', error.message);
+    console.error('[Health] MongoDB check failed:', (error as Error).message);
   }
   
   const statusCode = checks.status === 'ok' ? 200 : 
@@ -40,4 +40,4 @@ router.get('/health', async (req, res) => {
   res.status(statusCode).json(checks);
 });
 
-module.exports = router;
+export default router;

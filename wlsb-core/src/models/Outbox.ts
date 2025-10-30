@@ -1,7 +1,30 @@
-const { DataTypes } = require('sequelize');
-const { sequelize } = require('../config/database');
+import { DataTypes, Model, Optional } from 'sequelize';
+import { sequelize } from '../config/database';
 
-const Outbox = sequelize.define('Outbox', {
+interface OutboxAttributes {
+  id: string;
+  aggregate_id: string;
+  event_type: string;
+  payload: string;
+  published_at: Date | null;
+  created_at: Date;
+}
+
+interface OutboxCreationAttributes extends Optional<OutboxAttributes, 'id' | 'published_at' | 'created_at'> {}
+
+class Outbox extends Model<OutboxAttributes, OutboxCreationAttributes> implements OutboxAttributes {
+  public id!: string;
+  public aggregate_id!: string;
+  public event_type!: string;
+  public payload!: string;
+  public published_at!: Date | null;
+  public created_at!: Date;
+
+  public readonly createdAt!: Date;
+  public readonly updatedAt!: Date;
+}
+
+Outbox.init({
   id: {
     type: DataTypes.UUID,
     defaultValue: DataTypes.UUIDV4,
@@ -32,6 +55,7 @@ const Outbox = sequelize.define('Outbox', {
     defaultValue: DataTypes.NOW
   }
 }, {
+  sequelize,
   tableName: 'outbox',
   timestamps: false,
   indexes: [
@@ -40,4 +64,4 @@ const Outbox = sequelize.define('Outbox', {
   ]
 });
 
-module.exports = Outbox;
+export default Outbox;

@@ -1,7 +1,7 @@
-const { sequelize } = require('../config/database');
-const models = require('../models');
+import { sequelize } from '../config/database';
+import '../models';
 
-async function up() {
+export async function up(): Promise<void> {
   console.log('[Migration] Creating tables...');
   
   try {
@@ -13,7 +13,7 @@ async function up() {
   }
 }
 
-async function down() {
+export async function down(): Promise<void> {
   console.log('[Migration] Dropping all tables...');
   
   try {
@@ -24,5 +24,3 @@ async function down() {
     throw error;
   }
 }
-
-module.exports = { up, down };

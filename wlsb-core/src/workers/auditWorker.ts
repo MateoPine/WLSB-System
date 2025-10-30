@@ -1,15 +1,30 @@
-const { createChannel } = require('../config/rabbitmq');
-const { getMongoDb } = require('../config/mongodb');
+import * as amqp from 'amqplib';
+import { createChannel } from '../config/rabbitmq';
+import { getMongoDb } from '../config/mongodb';
+import { Collection } from 'mongodb';
+
+type AmqpChannel = amqp.Channel;
+
+interface AuditLog {
+  aggregateId: string;
+  eventType: string;
+  timestamp: Date;
+  actor: {
+    id: string;
+    role: string;
+  };
+  payload: any;
+  source: string;
+  routingKey: string;
+}
 
 class AuditWorker {
-  constructor() {
-    this.isRunning = false;
-    this.queueName = 'audit_logs_queue';
-    this.channel = null;
-    this.auditCollection = null;
-  }
+  private isRunning: boolean = false;
+  private queueName: string = 'audit_logs_queue';
+  private channel: AmqpChannel | null = null;
+  private auditCollection: Collection<AuditLog> | null = null;
   
-  async start() {
+  async start(): Promise<void> {
     if (this.isRunning) {
       console.log('[AuditWorker] Already running');
       return;
@@ -21,7 +36,7 @@ class AuditWorker {
       
       this.channel = await createChannel();
       const db = await getMongoDb();
-      this.auditCollection = db.collection('audit_logs');
+      this.auditCollection = db.collection<AuditLog>('audit_logs');
       
       // Assert queue
       await this.channel.assertQueue(this.queueName, {
@@ -39,7 +54,7 @@ class AuditWorker {
       
       // Consume messages
       console.log('[AuditWorker] Calling channel.consume...');
-      await this.channel.consume(this.queueName, async (msg) => {
+      await this.channel.consume(this.queueName, async (msg: amqp.ConsumeMessage | null) => {
         if (!msg) {
           console.log('[AuditWorker] ⚠️ Received null message');
           return;
@@ -49,7 +64,7 @@ class AuditWorker {
           console.log(`[AuditWorker] 📨 Received message: ${msg.fields.routingKey}`);
           const eventData = JSON.parse(msg.content.toString());
           
-          const auditLog = {
+          const auditLog: AuditLog = {
             aggregateId: eventData.aggregateId,
             eventType: eventData.eventType,
             timestamp: new Date(),
@@ -60,14 +75,14 @@ class AuditWorker {
           };
           
           // Save to MongoDB
-          await this.auditCollection.insertOne(auditLog);
+          await this.auditCollection!.insertOne(auditLog);
           console.log(`[AuditWorker] ✅ Saved to MongoDB: ${eventData.eventType}`);
 
-          this.channel.ack(msg);
+          this.channel!.ack(msg);
           
         } catch (error) {
           console.error('[AuditWorker] ❌ Error processing message:', error);
-          this.channel.nack(msg, false, true);
+          this.channel!.nack(msg, false, true);
         }
       }, { noAck: false });
       
@@ -80,7 +95,7 @@ class AuditWorker {
     }
   }
   
-  async stop() {
+  async stop(): Promise<void> {
     try {
       if (this.channel) {
         await this.channel.close();
@@ -92,39 +107,9 @@ class AuditWorker {
       console.error('[AuditWorker] Error stopping:', error);
     }
   }
-  
-  async processMessage(msg) {
-    try {
-      const eventData = JSON.parse(msg.content.toString());
-      
-      console.log(`[AuditWorker] Processing event: ${eventData.eventType}`);
-      console.log(`[AuditWorker] Event data:`, JSON.stringify(eventData, null, 2));
-
-      const auditLog = {
-        aggregateId: eventData.aggregateId,
-        eventType: eventData.eventType,
-        timestamp: new Date(),
-        actor: eventData.actor,
-        payload: eventData.payload,
-        source: eventData.source || 'core',
-        routingKey: msg.fields.routingKey
-      };
-      
-      // Save to MongoDB
-      await this.auditCollection.insertOne(auditLog);
-      
-      console.log(`[AuditWorker] ✅ Saved audit log: ${eventData.eventType} (${eventData.aggregateId})`);
-      
-      this.channel.ack(msg);
-      
-    } catch (error) {
-      console.error('[AuditWorker] ❌ Error in processMessage:', error);
-      throw error;
-    }
-  }
 }
 
 // Singleton
 const auditWorker = new AuditWorker();
 
-module.exports = auditWorker;
+export default auditWorker;

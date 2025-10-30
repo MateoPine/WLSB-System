@@ -1,5 +1,5 @@
 const { sequelize } = require('../../src/config/database');
-const UserRepository = require('../../src/repositories/UserRepository');
+const UserRepository = require('../../src/repositories/UserRepository').default;
 
 beforeAll(async () => {
   try {

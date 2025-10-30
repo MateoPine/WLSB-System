@@ -1,6 +1,6 @@
 const { sequelize } = require('../../src/config/database');
-const EventRepository = require('../../src/repositories/EventRepository');
-const OddsRepository = require('../../src/repositories/OddsRepository');
+const EventRepository = require('../../src/repositories/EventRepository').default;
+const OddsRepository = require('../../src/repositories/OddsRepository').default;
 
 beforeAll(async () => {
   try {

@@ -1,7 +1,32 @@
-const { DataTypes } = require('sequelize');
-const { sequelize } = require('../config/database');
+import { DataTypes, Model, Optional } from 'sequelize';
+import { sequelize } from '../config/database';
 
-const Odds = sequelize.define('Odds', {
+interface OddsAttributes {
+  id: string;
+  event_id: string;
+  home: number;
+  draw: number;
+  away: number;
+  version: number;
+  updated_at: Date;
+}
+
+interface OddsCreationAttributes extends Optional<OddsAttributes, 'id' | 'version' | 'updated_at'> {}
+
+class Odds extends Model<OddsAttributes, OddsCreationAttributes> implements OddsAttributes {
+  public id!: string;
+  public event_id!: string;
+  public home!: number;
+  public draw!: number;
+  public away!: number;
+  public version!: number;
+  public updated_at!: Date;
+
+  public readonly createdAt!: Date;
+  public readonly updatedAt!: Date;
+}
+
+Odds.init({
   id: {
     type: DataTypes.UUID,
     defaultValue: DataTypes.UUIDV4,
@@ -42,6 +67,7 @@ const Odds = sequelize.define('Odds', {
     defaultValue: DataTypes.NOW
   }
 }, {
+  sequelize,
   tableName: 'odds',
   timestamps: false,
   indexes: [
@@ -50,4 +76,4 @@ const Odds = sequelize.define('Odds', {
   ]
 });
 
-module.exports = Odds;
+export default Odds;

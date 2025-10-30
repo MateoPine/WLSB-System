@@ -1,7 +1,7 @@
-const { sequelize } = require('../config/database');
-const { Odds } = require('../models');
+import { sequelize } from '../config/database';
+import { Odds } from '../models';
 
-async function up() {
+export async function up(): Promise<void> {
   console.log('[Migration 002] Creating odds table...');
   
   try {
@@ -15,7 +15,7 @@ async function up() {
   }
 }
 
-async function down() {
+export async function down(): Promise<void> {
   console.log('[Migration 002] Dropping odds table...');
   
   try {
@@ -26,5 +26,3 @@ async function down() {
     throw error;
   }
 }
-
-module.exports = { up, down };

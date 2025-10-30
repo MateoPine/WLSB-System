@@ -1,8 +1,15 @@
-const UserRepository = require('../repositories/UserRepository');
+import UserRepository from '../repositories/UserRepository';
+
+interface BalanceResult {
+  userId: string;
+  email: string;
+  balance: number;
+  updatedAt: Date;
+}
 
 class GetBalanceUseCase {
   
-  async execute(email) {
+  async execute(email: string): Promise<BalanceResult> {
     // Search user by email
     const user = await UserRepository.findByEmail(email);
     
@@ -17,10 +24,10 @@ class GetBalanceUseCase {
     return {
       userId: user.id,
       email: user.email,
-      balance: parseFloat(user.wallet.balance),
+      balance: parseFloat(user.wallet.balance.toString()),
       updatedAt: user.wallet.updated_at
     };
   }
 }
 
-module.exports = new GetBalanceUseCase();
+export default new GetBalanceUseCase();

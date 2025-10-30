@@ -1,5 +1,5 @@
-const { Sequelize } = require('sequelize');
-const config = require('./env');
+import { Sequelize } from 'sequelize';
+import config from './env';
 
 const sequelize = new Sequelize(
   config.mysql.database,
@@ -19,16 +19,16 @@ const sequelize = new Sequelize(
   }
 );
 
-async function testConnection() {
+async function testConnection(): Promise<void> {
   try {
     await sequelize.authenticate();
     if (config.nodeEnv !== 'test') {
       console.log('[MySQL] Connection established successfully');
     }
   } catch (error) {
-    console.error('[MySQL] Unable to connect:', error.message);
+    console.error('[MySQL] Unable to connect:', (error as Error).message);
     throw error;
   }
 }
 
-module.exports = { sequelize, testConnection };
+export { sequelize, testConnection };

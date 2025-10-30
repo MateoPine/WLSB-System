@@ -1,12 +1,12 @@
 const { sequelize } = require('../../src/config/database');
 const { connectMongo, getMongoDb, closeMongo } = require('../../src/config/mongodb');
 const { connectRabbitMQ, closeRabbitMQ } = require('../../src/config/rabbitmq');
-const UserRepository = require('../../src/repositories/UserRepository');
-const EventRepository = require('../../src/repositories/EventRepository');
-const OutboxRepository = require('../../src/repositories/OutboxRepository');
-const PlaceBetUseCase = require('../../src/use-cases/PlaceBetUseCase');
-const outboxPublisher = require('../../src/workers/outboxPublisher');
-const auditWorker = require('../../src/workers/auditWorker');
+const UserRepository = require('../../src/repositories/UserRepository').default;
+const EventRepository = require('../../src/repositories/EventRepository').default;
+const OutboxRepository = require('../../src/repositories/OutboxRepository').default;
+const PlaceBetUseCase = require('../../src/use-cases/PlaceBetUseCase').default;
+const outboxPublisher = require('../../src/workers/outboxPublisher').default;
+const auditWorker = require('../../src/workers/auditWorker').default;
 
 // Increase timeout for this test
 jest.setTimeout(30000);
@@ -69,7 +69,7 @@ describe('End-to-End: Bet Placement → Outbox → RabbitMQ → MongoDB', () => 
     });
     
     // Load money into the wallet
-    const WalletRepository = require('../../src/repositories/WalletRepository');
+    const WalletRepository = require('../../src/repositories/WalletRepository').default;
     await WalletRepository.incrementBalance(testUser.id, 1000);
     
     // Create event
@@ -83,7 +83,7 @@ describe('End-to-End: Bet Placement → Outbox → RabbitMQ → MongoDB', () => 
     });
     
     // Create odds for the event
-    const OddsRepository = require('../../src/repositories/OddsRepository');
+    const OddsRepository = require('../../src/repositories/OddsRepository').default;
     await OddsRepository.create({
       eventId: testEvent.id,
       home: 2.5,
