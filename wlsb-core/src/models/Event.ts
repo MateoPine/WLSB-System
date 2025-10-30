@@ -1,5 +1,6 @@
 import { DataTypes, Model, Optional } from 'sequelize';
 import { sequelize } from '../config/database';
+import { EventStatus } from '../types';
 
 interface EventAttributes {
   id: string;
@@ -7,7 +8,7 @@ interface EventAttributes {
   home_team: string;
   away_team: string;
   league: string;
-  status: 'upcoming' | 'live' | 'finished';
+  status: EventStatus;
   start_time: Date;
   result_home: number | null;
   result_away: number | null;
@@ -22,7 +23,7 @@ class Event extends Model<EventAttributes, EventCreationAttributes> implements E
   public home_team!: string;
   public away_team!: string;
   public league!: string;
-  public status!: 'upcoming' | 'live' | 'finished';
+  public status!: EventStatus;
   public start_time!: Date;
   public result_home!: number | null;
   public result_away!: number | null;
@@ -57,9 +58,9 @@ Event.init({
     allowNull: false
   },
   status: {
-    type: DataTypes.ENUM('upcoming', 'live', 'finished'),
+    type: DataTypes.ENUM(EventStatus.PENDING, EventStatus.LIVE, EventStatus.FINISHED, EventStatus.CANCELLED),
     allowNull: false,
-    defaultValue: 'upcoming'
+    defaultValue: EventStatus.PENDING
   },
   start_time: {
     type: DataTypes.DATE,

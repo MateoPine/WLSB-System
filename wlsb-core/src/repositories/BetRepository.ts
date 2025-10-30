@@ -1,12 +1,13 @@
 import { Transaction } from 'sequelize';
 import { Bet } from '../models';
+import { BetOption } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 import { Op } from 'sequelize';
 
 interface CreateBetData {
   userId: string;
   eventId: string;
-  option: 'home' | 'draw' | 'away';
+  option: BetOption;
   amount: number;
   oddValue: number;
 }

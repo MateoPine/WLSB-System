@@ -6,12 +6,13 @@ import OutboxRepository from '../repositories/OutboxRepository';
 import OddsRepository from '../repositories/OddsRepository';
 import Odds from '../models/Odds';
 import Bet from '../models/Bet';
+import { BetOption, EventStatus } from '../types';
 
 class PlaceBetUseCase {
   
-  async execute(userId: string, eventId: string, option: 'home' | 'draw' | 'away', amount: number): Promise<Bet> {
-    if (!['home', 'draw', 'away'].includes(option)) {
-      throw new Error('Invalid bet option. Must be: home, draw, or away');
+  async execute(userId: string, eventId: string, option: BetOption, amount: number): Promise<Bet> {
+    if (!Object.values(BetOption).includes(option)) {
+      throw new Error(`Invalid bet option. Must be: ${Object.values(BetOption).join(', ')}`);
     }
     
     if (amount <= 0) {
@@ -26,7 +27,7 @@ class PlaceBetUseCase {
         throw new Error('Event not found');
       }
       
-      if (event.status !== 'live') {
+      if (event.status !== EventStatus.LIVE) {
         throw new Error('Event is not live. Cannot place bet');
       }
       
@@ -89,13 +90,13 @@ class PlaceBetUseCase {
     });
   }
   
-  private getOddValue(odds: Odds, option: 'home' | 'draw' | 'away'): number {
+  private getOddValue(odds: Odds, option: BetOption): number {
     switch (option) {
-      case 'home':
+      case BetOption.HOME:
         return parseFloat(odds.home.toString());
-      case 'draw':
+      case BetOption.DRAW:
         return parseFloat(odds.draw.toString());
-      case 'away':
+      case BetOption.AWAY:
         return parseFloat(odds.away.toString());
       default:
         throw new Error('Invalid option');

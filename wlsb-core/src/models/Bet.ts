@@ -1,11 +1,12 @@
 import { DataTypes, Model, Optional } from 'sequelize';
 import { sequelize } from '../config/database';
+import { BetOption } from '../types';
 
 interface BetAttributes {
   id: string;
   user_id: string;
   event_id: string;
-  option: 'home' | 'draw' | 'away';
+  option: BetOption;
   amount: number;
   odd_value: number;
   potential_win: number;
@@ -19,7 +20,7 @@ class Bet extends Model<BetAttributes, BetCreationAttributes> implements BetAttr
   public id!: string;
   public user_id!: string;
   public event_id!: string;
-  public option!: 'home' | 'draw' | 'away';
+  public option!: BetOption;
   public amount!: number;
   public odd_value!: number;
   public potential_win!: number;
@@ -53,7 +54,7 @@ Bet.init({
     }
   },
   option: {
-    type: DataTypes.ENUM('home', 'draw', 'away'),
+    type: DataTypes.ENUM(BetOption.HOME, BetOption.DRAW, BetOption.AWAY),
     allowNull: false
   },
   amount: {

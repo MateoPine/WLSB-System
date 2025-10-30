@@ -3,6 +3,7 @@ import UserRepository from '../repositories/UserRepository';
 import EventRepository from '../repositories/EventRepository';
 import WalletRepository from '../repositories/WalletRepository';
 import OddsRepository from '../repositories/OddsRepository';
+import { UserRole, EventStatus } from '../types';
 
 async function seed(): Promise<void> {
   try {
@@ -15,25 +16,25 @@ async function seed(): Promise<void> {
     
     const bettor1 = await UserRepository.create({
       email: 'apostador1@test.com',
-      role: 'bettor'
+      role: UserRole.BETTOR
     });
     console.log(`[Seed] ✅ Created bettor: ${bettor1.email}`);
     
     const bettor2 = await UserRepository.create({
       email: 'apostador2@test.com',
-      role: 'bettor'
+      role: UserRole.BETTOR
     });
     console.log(`[Seed] ✅ Created bettor: ${bettor2.email}`);
     
     const fiscal = await UserRepository.create({
       email: 'fiscal@wlsb.com',
-      role: 'fiscal'
+      role: UserRole.FISCAL
     });
     console.log(`[Seed] ✅ Created fiscal: ${fiscal.email}`);
     
     const admin = await UserRepository.create({
       email: 'admin@wlsb.com',
-      role: 'admin'
+      role: UserRole.ADMIN
     });
     console.log(`[Seed] ✅ Created admin: ${admin.email}`);
     
@@ -58,7 +59,7 @@ async function seed(): Promise<void> {
       homeTeam: 'Nacional',
       awayTeam: 'Peñarol',
       league: 'Primera División Uruguay',
-      status: 'live',
+      status: EventStatus.LIVE,
       startTime: new Date(now.getTime() - 30 * 60 * 1000)
     });
     // Create odds for event 1
@@ -75,7 +76,7 @@ async function seed(): Promise<void> {
       homeTeam: 'Liverpool FC',
       awayTeam: 'Manchester City',
       league: 'Premier League',
-      status: 'live',
+      status: EventStatus.LIVE,
       startTime: new Date(now.getTime() - 60 * 60 * 1000)
     });
     // Create odds for event 2
@@ -92,7 +93,7 @@ async function seed(): Promise<void> {
       homeTeam: 'Real Madrid',
       awayTeam: 'Barcelona',
       league: 'La Liga',
-      status: 'upcoming',
+      status: EventStatus.PENDING,
       startTime: tomorrow
     });
     // Create odds for event 3
@@ -109,7 +110,7 @@ async function seed(): Promise<void> {
       homeTeam: 'Bayern Munich',
       awayTeam: 'Borussia Dortmund',
       league: 'Bundesliga',
-      status: 'upcoming',
+      status: EventStatus.PENDING,
       startTime: nextWeek
     });
     // Create odds for event 4

@@ -3,7 +3,8 @@ import PlaceBetUseCase from '../use-cases/PlaceBetUseCase';
 import GetBalanceUseCase from '../use-cases/GetBalanceUseCase';
 import LoadWalletUseCase from '../use-cases/LoadWalletUseCase';
 import EventRepository from '../repositories/EventRepository';
-import { Odds } from '../models';
+import { EventStatus } from '../types';
+import { Odds, Event } from '../models';
 
 const router: Router = express.Router();
 
@@ -120,15 +121,15 @@ router.get('/events', async (req: Request, res: Response) => {
     if (status === 'live') {
       events = await EventRepository.findLiveEvents();
     } else if (status === 'upcoming') {
-      events = await EventRepository.findUpcomingEvents();
+      events = await EventRepository.findUpcoming();
     } else if (status === 'finished') {
-      events = await EventRepository.findByStatus('finished');
+      events = await EventRepository.findByStatus(EventStatus.FINISHED);
     } else {
       events = await EventRepository.findAll();
     }
     
     const eventsWithOdds = await Promise.all(
-      events.map(async (event) => {
+      events.map(async (event: Event) => {
         const odds = await Odds.findOne({ where: { event_id: event.id } });
         
         return {

@@ -1,12 +1,13 @@
 import { DataTypes, Model, Optional } from 'sequelize';
 import { sequelize } from '../config/database';
+import { UserRole } from '../types';
 import Wallet from './Wallet';
 
 interface UserAttributes {
   id: string;
   email: string;
   external_id: string | null;
-  role: 'bettor' | 'fiscal' | 'admin';
+  role: UserRole;
   created_at: Date;
 }
 
@@ -16,7 +17,7 @@ class User extends Model<UserAttributes, UserCreationAttributes> implements User
   public id!: string;
   public email!: string;
   public external_id!: string | null;
-  public role!: 'bettor' | 'fiscal' | 'admin';
+  public role!: UserRole;
   public created_at!: Date;
 
   // Association
@@ -46,9 +47,9 @@ User.init({
     comment: 'ID from OAuth provider'
   },
   role: {
-    type: DataTypes.ENUM('bettor', 'fiscal', 'admin'),
+    type: DataTypes.ENUM(UserRole.BETTOR, UserRole.FISCAL, UserRole.ADMIN),
     allowNull: false,
-    defaultValue: 'bettor'
+    defaultValue: UserRole.BETTOR
   },
   created_at: {
     type: DataTypes.DATE,

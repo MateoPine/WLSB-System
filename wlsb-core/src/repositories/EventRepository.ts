@@ -1,5 +1,6 @@
 import { Transaction, Op } from 'sequelize';
 import { Event } from '../models';
+import { EventStatus } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 
 interface CreateEventData {
@@ -7,7 +8,7 @@ interface CreateEventData {
   homeTeam: string;
   awayTeam: string;
   league: string;
-  status?: 'upcoming' | 'live' | 'finished';
+  status?: EventStatus;
   startTime: Date;
 }
 
@@ -16,7 +17,7 @@ interface UpdateEventData {
   home_team?: string;
   away_team?: string;
   league?: string;
-  status?: 'upcoming' | 'live' | 'finished';
+  status?: EventStatus;
   start_time?: Date;
   result_home?: number;
   result_away?: number;
@@ -45,7 +46,7 @@ class EventRepository {
       home_team: eventData.homeTeam,
       away_team: eventData.awayTeam,
       league: eventData.league,
-      status: eventData.status || 'upcoming',
+      status: eventData.status || EventStatus.PENDING,
       start_time: eventData.startTime,
       result_home: null,
       result_away: null,
@@ -62,7 +63,7 @@ class EventRepository {
     return await this.findById(eventId);
   }
   
-  async findByStatus(status: 'upcoming' | 'live' | 'finished'): Promise<Event[]> {
+  async findByStatus(status: EventStatus): Promise<Event[]> {
     return await Event.findAll({
       where: { status },
       order: [['start_time', 'ASC']]
@@ -70,13 +71,13 @@ class EventRepository {
   }
   
   async findLiveEvents(): Promise<Event[]> {
-    return await this.findByStatus('live');
+    return await this.findByStatus(EventStatus.LIVE);
   }
   
-  async findUpcomingEvents(): Promise<Event[]> {
+  async findUpcoming(): Promise<Event[]> {
     return await Event.findAll({
       where: {
-        status: 'upcoming',
+        status: EventStatus.PENDING,
         start_time: {
           [Op.gte]: new Date()
         }
@@ -89,7 +90,7 @@ class EventRepository {
     return await this.update(eventId, {
       result_home: homeGoals,
       result_away: awayGoals,
-      status: 'finished'
+      status: EventStatus.FINISHED
     }, transaction);
   }
 }

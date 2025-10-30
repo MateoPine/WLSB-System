@@ -1,17 +1,18 @@
 import { Transaction } from 'sequelize';
 import { User, Wallet } from '../models';
+import { UserRole } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 
 interface CreateUserData {
   email: string;
   externalId?: string;
-  role?: 'bettor' | 'fiscal' | 'admin';
+  role?: UserRole;
 }
 
 interface UpdateUserData {
   email?: string;
   external_id?: string;
-  role?: 'bettor' | 'fiscal' | 'admin';
+  role?: UserRole;
 }
 
 class UserRepository {
@@ -40,7 +41,7 @@ class UserRepository {
       id: userId,
       email: userData.email,
       external_id: userData.externalId || null,
-      role: userData.role || 'bettor',
+      role: userData.role || UserRole.BETTOR,
       created_at: new Date()
     }, { transaction: transaction || undefined });
     
