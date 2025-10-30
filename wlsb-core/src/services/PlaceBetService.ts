@@ -6,8 +6,8 @@ import OutboxRepository from '../repositories/OutboxRepository';
 import OddsRepository from '../repositories/OddsRepository';
 import { BetOption, EventStatus } from '../types';
 import { IPlaceBetOutput, BetMapper } from '../types/dtos';
-import AuditPayloadBuilder from '../helpers/AuditPayloadBuilder';
-import OddsHelper from '../helpers/OddsHelper';
+import auditPayloadBuilder from '../builders/auditPayloadBuilder';
+import oddsHelper from '../utils/oddsHelper';
 
 /**
  * Service para realizar apuestas
@@ -34,7 +34,7 @@ class PlaceBetService {
       if (!odds) {
         throw new Error('Odds not found for this event');
       }
-      const oddValue = OddsHelper.getOddValue(odds, option);
+      const oddValue = oddsHelper.getOddValue(odds, option);
       
       // 3. Verificar que el usuario tiene saldo suficiente
       const wallet = await WalletRepository.findByUserId(userId);
@@ -58,7 +58,7 @@ class PlaceBetService {
       await WalletRepository.decrementBalance(userId, amount, t);
       
       // 6. Registrar en outbox para auditoría
-      const auditPayload = AuditPayloadBuilder.buildBetPlacedPayload({
+      const auditPayload = auditPayloadBuilder.buildBetPlacedPayload({
         betId: bet.id,
         userId,
         eventId,
@@ -98,4 +98,5 @@ class PlaceBetService {
   }
 }
 
-export default new PlaceBetService();
+// Named export - mejor práctica en TypeScript
+export { PlaceBetService };

@@ -2,7 +2,7 @@ import { sequelize } from '../config/database';
 import WalletRepository from '../repositories/WalletRepository';
 import OutboxRepository from '../repositories/OutboxRepository';
 import { ILoadWalletOutput } from '../types/dtos';
-import AuditPayloadBuilder from '../helpers/AuditPayloadBuilder';
+import auditPayloadBuilder from '../builders/auditPayloadBuilder';
 
 interface PaymentResult {
   success: boolean;
@@ -31,7 +31,7 @@ class LoadWalletService {
       const wallet = await WalletRepository.incrementBalance(userId, amount, t);
         
       // 2. Registrar en outbox para auditoría
-      const auditPayload = AuditPayloadBuilder.buildWalletLoadedPayload({
+      const auditPayload = auditPayloadBuilder.buildWalletLoadedPayload({
         userId,
         amount,
         newBalance: parseFloat(wallet.balance.toString()),
@@ -82,4 +82,5 @@ class LoadWalletService {
   }
 }
 
-export default new LoadWalletService();
+// Named export - mejor práctica en TypeScript
+export { LoadWalletService };

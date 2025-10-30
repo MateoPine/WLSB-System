@@ -1,8 +1,12 @@
 import { BetOption } from '../types';
 
 /**
- * Helper para construir payloads de eventos de auditoría
+ * Builder para construir payloads de eventos de auditoría
  * Responsabilidad: Construcción de estructuras de datos de auditoría
+ * 
+ * Patrón: Builder
+ * - Separa la construcción de objetos complejos
+ * - Facilita la creación de payloads estructurados
  */
 class AuditPayloadBuilder {
   
@@ -64,4 +68,8 @@ class AuditPayloadBuilder {
   }
 }
 
+// Named export - mejor práctica en TypeScript
+export { AuditPayloadBuilder };
+
+// Instancia única para reutilización (singleton funcional)
 export default new AuditPayloadBuilder();

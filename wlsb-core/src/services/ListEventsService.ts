@@ -2,7 +2,7 @@ import EventRepository from '../repositories/EventRepository';
 import OddsRepository from '../repositories/OddsRepository';
 import { EventStatus } from '../types';
 import { IListEventsInput, IListEventsOutput } from '../types/dtos';
-import EventMapper from '../mappers/EventMapper';
+import EventMapper from '../mappers/eventMapper';
 
 /**
  * Service para listar eventos
@@ -50,4 +50,5 @@ class ListEventsService {
   }
 }
 
-export default new ListEventsService();
+// Named export - mejor práctica en TypeScript
+export { ListEventsService };

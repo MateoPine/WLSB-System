@@ -24,4 +24,5 @@ class GetBalanceService {
   }
 }
 
-export default new GetBalanceService();
+// Named export - mejor práctica en TypeScript
+export { GetBalanceService };

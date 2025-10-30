@@ -1,12 +1,20 @@
-const { sequelize } = require('../../src/config/database');
-const { connectMongo, getMongoDb, closeMongo } = require('../../src/config/mongodb');
-const { connectRabbitMQ, closeRabbitMQ } = require('../../src/config/rabbitmq');
-const UserRepository = require('../../src/repositories/UserRepository').default;
-const EventRepository = require('../../src/repositories/EventRepository').default;
-const OutboxRepository = require('../../src/repositories/OutboxRepository').default;
-const PlaceBetService = require('../../src/services/PlaceBetService').default;
-const outboxPublisher = require('../../src/workers/outboxPublisher').default;
-const auditWorker = require('../../src/workers/auditWorker').default;
+import { sequelize } from '../../src/config/database';
+import { connectMongo, getMongoDb, closeMongo } from '../../src/config/mongodb';
+import { connectRabbitMQ, closeRabbitMQ } from '../../src/config/rabbitmq';
+import UserRepository from '../../src/repositories/UserRepository';
+import EventRepository from '../../src/repositories/EventRepository';
+import OutboxRepository from '../../src/repositories/OutboxRepository';
+import WalletRepository from '../../src/repositories/WalletRepository';
+import OddsRepository from '../../src/repositories/OddsRepository';
+import { PlaceBetService } from '../../src/services/placeBetService';
+import outboxPublisher from '../../src/workers/outboxPublisher';
+import auditWorker from '../../src/workers/auditWorker';
+import User from '../../src/models/User';
+import Event from '../../src/models/Event';
+import { UserRole, EventStatus, BetOption } from '../../src/types';
+
+// Instanciar el service
+const placeBetService = new PlaceBetService();
 
 // Increase timeout for this test
 jest.setTimeout(30000);
@@ -21,7 +29,9 @@ beforeAll(async () => {
     
     // Clean MongoDB collection
     const db = await getMongoDb();
-    await db.collection('audit_logs').deleteMany({});
+    if (db) {
+      await db.collection('audit_logs').deleteMany({});
+    }
     
     // Start workers
     await outboxPublisher.start();
@@ -57,19 +67,18 @@ afterAll(async () => {
 
 describe('End-to-End: Bet Placement → Outbox → RabbitMQ → MongoDB', () => {
   
-  let testUser;
-  let testEvent;
+  let testUser: User;
+  let testEvent: Event;
   
   beforeEach(async () => {
     // Create user with wallet
     const uniqueEmail = `test-${Date.now()}-${Math.random().toString(36).substr(2, 9)}@example.com`;
     testUser = await UserRepository.create({
       email: uniqueEmail,
-      role: 'bettor'
+      role: UserRole.BETTOR
     });
     
     // Load money into the wallet
-    const WalletRepository = require('../../src/repositories/WalletRepository').default;
     await WalletRepository.incrementBalance(testUser.id, 1000);
     
     // Create event
@@ -78,12 +87,11 @@ describe('End-to-End: Bet Placement → Outbox → RabbitMQ → MongoDB', () => 
       homeTeam: 'Team A',
       awayTeam: 'Team B',
       league: 'Test League',
-      status: 'live',
+      status: EventStatus.LIVE,
       startTime: new Date()
     });
     
     // Create odds for the event
-    const OddsRepository = require('../../src/repositories/OddsRepository').default;
     await OddsRepository.create({
       eventId: testEvent.id,
       home: 2.5,
@@ -94,10 +102,10 @@ describe('End-to-End: Bet Placement → Outbox → RabbitMQ → MongoDB', () => 
   
   test('should create bet, add to outbox, publish to RabbitMQ, and save to MongoDB', async () => {
     // 1. Create bet (this should create an outbox event)
-    const result = await PlaceBetService.execute(
+    const result = await placeBetService.execute(
       testUser.id,
       testEvent.id,
-      'home',
+      BetOption.HOME,
       100
     );
     
@@ -105,7 +113,7 @@ describe('End-to-End: Bet Placement → Outbox → RabbitMQ → MongoDB', () => 
     expect(result.success).toBe(true);
     expect(result.bet).toBeDefined();
     expect(result.bet.id).toBeDefined();
-    expect(parseFloat(result.bet.amount)).toBe(100);
+    expect(parseFloat(result.bet.amount.toString())).toBe(100);
     expect(result.bet.option).toBe('home');
     
     const bet = result.bet;
@@ -125,7 +133,7 @@ describe('End-to-End: Bet Placement → Outbox → RabbitMQ → MongoDB', () => 
     
     // 4. Verify that the event was published (marked as published)
     const stillPending = await OutboxRepository.findPending();
-    const stillInOutbox = stillPending.find(e => e.id === betOutboxEvent.id);
+    const stillInOutbox = stillPending.find(e => e.id === betOutboxEvent!.id);
     expect(stillInOutbox).toBeUndefined(); // Should no longer be pending
     
     // ✅ Test successful: The Bet → Outbox → RabbitMQ flow is complete

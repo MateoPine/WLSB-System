@@ -1,10 +1,16 @@
 import express, { Request, Response, Router } from 'express';
-import PlaceBetService from '../services/PlaceBetService';
-import GetBalanceService from '../services/GetBalanceService';
-import LoadWalletService from '../services/LoadWalletService';
-import ListEventsService from '../services/ListEventsService';
+import { PlaceBetService } from '../services/placeBetService';
+import { GetBalanceService } from '../services/getBalanceService';
+import { LoadWalletService } from '../services/loadWalletService';
+import { ListEventsService } from '../services/listEventsService';
 
 const router: Router = express.Router();
+
+// Instanciar services
+const placeBetService = new PlaceBetService();
+const getBalanceService = new GetBalanceService();
+const loadWalletService = new LoadWalletService();
+const listEventsService = new ListEventsService();
 
 /**
  * POST /internal/bets
@@ -24,7 +30,7 @@ router.post('/bets', async (req: Request, res: Response): Promise<void> => {
       return;
     }
     
-    const result = await PlaceBetService.execute(userId, eventId, option, parseFloat(amount));
+    const result = await placeBetService.execute(userId, eventId, option, parseFloat(amount));
     
     res.status(201).json(result);
   } catch (error) {
@@ -45,7 +51,7 @@ router.get('/wallet/:email', async (req: Request, res: Response) => {
   try {
     const { email } = req.params;
     
-    const result = await GetBalanceService.execute(email);
+    const result = await getBalanceService.execute(email);
     
     res.json(result);
   } catch (error) {
@@ -77,7 +83,7 @@ router.post('/wallet/load', async (req: Request, res: Response): Promise<void> =
       return;
     }
     
-    const result = await LoadWalletService.execute(userId, parseFloat(amount), token);
+    const result = await loadWalletService.execute(userId, parseFloat(amount), token);
     
     res.json(result);
   } catch (error) {
@@ -100,7 +106,7 @@ router.get('/events', async (req: Request, res: Response) => {
   try {
     const { status } = req.query;
     
-    const result = await ListEventsService.execute({ 
+    const result = await listEventsService.execute({ 
       status: status as 'live' | 'upcoming' | 'finished' | undefined 
     });
     
