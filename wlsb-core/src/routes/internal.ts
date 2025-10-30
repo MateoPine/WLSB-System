@@ -1,10 +1,8 @@
 import express, { Request, Response, Router } from 'express';
-import PlaceBetUseCase from '../use-cases/PlaceBetUseCase';
-import GetBalanceUseCase from '../use-cases/GetBalanceUseCase';
-import LoadWalletUseCase from '../use-cases/LoadWalletUseCase';
-import EventRepository from '../repositories/EventRepository';
-import { EventStatus } from '../types';
-import { Odds, Event } from '../models';
+import PlaceBetService from '../services/PlaceBetService';
+import GetBalanceService from '../services/GetBalanceService';
+import LoadWalletService from '../services/LoadWalletService';
+import ListEventsService from '../services/ListEventsService';
 
 const router: Router = express.Router();
 
@@ -20,26 +18,15 @@ router.post('/bets', async (req: Request, res: Response): Promise<void> => {
     
     if (!userId || !eventId || !option || !amount) {
       res.status(400).json({
+        success: false,
         error: 'Missing required fields: userId, eventId, option, amount'
       });
       return;
     }
     
-    const bet = await PlaceBetUseCase.execute(userId, eventId, option, parseFloat(amount));
+    const result = await PlaceBetService.execute(userId, eventId, option, parseFloat(amount));
     
-    res.status(201).json({
-      success: true,
-      bet: {
-        id: bet.id,
-        eventId: bet.event_id,
-        option: bet.option,
-        amount: parseFloat(bet.amount.toString()),
-        oddValue: parseFloat(bet.odd_value.toString()),
-        potentialWin: parseFloat(bet.potential_win.toString()),
-        status: bet.status,
-        placedAt: bet.placed_at
-      }
-    });
+    res.status(201).json(result);
   } catch (error) {
     console.error('[PlaceBet] Error:', (error as Error).message);
     res.status(400).json({
@@ -58,12 +45,9 @@ router.get('/wallet/:email', async (req: Request, res: Response) => {
   try {
     const { email } = req.params;
     
-    const balance = await GetBalanceUseCase.execute(email);
+    const result = await GetBalanceService.execute(email);
     
-    res.json({
-      success: true,
-      ...balance
-    });
+    res.json(result);
   } catch (error) {
     console.error('[GetBalance] Error:', (error as Error).message);
     
@@ -93,7 +77,7 @@ router.post('/wallet/load', async (req: Request, res: Response): Promise<void> =
       return;
     }
     
-    const result = await LoadWalletUseCase.execute(userId, parseFloat(amount), token);
+    const result = await LoadWalletService.execute(userId, parseFloat(amount), token);
     
     res.json(result);
   } catch (error) {
@@ -116,50 +100,11 @@ router.get('/events', async (req: Request, res: Response) => {
   try {
     const { status } = req.query;
     
-    let events;
-    
-    if (status === 'live') {
-      events = await EventRepository.findLiveEvents();
-    } else if (status === 'upcoming') {
-      events = await EventRepository.findUpcoming();
-    } else if (status === 'finished') {
-      events = await EventRepository.findByStatus(EventStatus.FINISHED);
-    } else {
-      events = await EventRepository.findAll();
-    }
-    
-    const eventsWithOdds = await Promise.all(
-      events.map(async (event: Event) => {
-        const odds = await Odds.findOne({ where: { event_id: event.id } });
-        
-        return {
-          id: event.id,
-          externalId: event.external_id,
-          homeTeam: event.home_team,
-          awayTeam: event.away_team,
-          league: event.league,
-          status: event.status,
-          startTime: event.start_time,
-          result: event.status === 'finished' ? {
-            home: event.result_home,
-            away: event.result_away
-          } : null,
-          odds: odds ? {
-            home: parseFloat(odds.home.toString()),
-            draw: parseFloat(odds.draw.toString()),
-            away: parseFloat(odds.away.toString()),
-            version: odds.version,
-            updatedAt: odds.updated_at
-          } : null
-        };
-      })
-    );
-    
-    res.json({
-      success: true,
-      count: eventsWithOdds.length,
-      events: eventsWithOdds
+    const result = await ListEventsService.execute({ 
+      status: status as 'live' | 'upcoming' | 'finished' | undefined 
     });
+    
+    res.json(result);
     
   } catch (error) {
     console.error('[ListEvents] Error:', (error as Error).message);

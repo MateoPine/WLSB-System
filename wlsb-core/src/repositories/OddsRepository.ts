@@ -21,6 +21,17 @@ class OddsRepository {
     return await Odds.findOne({ where: { event_id: eventId } });
   }
   
+  async findByEventIds(eventIds: string[]): Promise<Odds[]> {
+    if (eventIds.length === 0) {
+      return [];
+    }
+    return await Odds.findAll({ 
+      where: { 
+        event_id: eventIds 
+      } 
+    });
+  }
+  
   async create(oddsData: CreateOddsData, transaction: Transaction | null = null): Promise<Odds> {
     return await Odds.create({
       id: uuidv4(),

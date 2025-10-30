@@ -1,6 +1,8 @@
 import { sequelize } from '../config/database';
 import WalletRepository from '../repositories/WalletRepository';
 import OutboxRepository from '../repositories/OutboxRepository';
+import { ILoadWalletOutput } from '../types/dtos';
+import AuditPayloadBuilder from '../helpers/AuditPayloadBuilder';
 
 interface PaymentResult {
   success: boolean;
@@ -8,54 +10,38 @@ interface PaymentResult {
   error?: string;
 }
 
-interface LoadWalletResult {
-  success: boolean;
-  transactionId: string;
-  newBalance: number;
-}
-
-class LoadWalletUseCase {
+/**
+ * Service para cargar saldo a wallet
+ * Responsabilidad: Orquestar el proceso de carga de wallet
+ */
+class LoadWalletService {
   
-  async execute(userId: string, amount: number, paymentToken: string): Promise<LoadWalletResult> {
-    if (amount <= 0) {
-      throw new Error('Amount must be greater than 0');
-    }
+  async execute(userId: string, amount: number, paymentToken: string): Promise<ILoadWalletOutput> {
+    // Validaciones de entrada
+    this.validateInput(amount, paymentToken);
     
-    if (!paymentToken || !paymentToken.startsWith('tok_')) {
-      throw new Error('Invalid payment token');
-    }
-    
-    // TODO: Integrate with Payment Adapter when ready
-    // For now simulate a successful payment
+    // Procesar pago con proveedor externo
     const paymentResult = await this.mockPaymentCharge(paymentToken, amount);
-    
     if (!paymentResult.success) {
       throw new Error('Payment failed: ' + paymentResult.error);
     }
     
     return await sequelize.transaction(async (t) => {
-      // 1. Increase wallet balance
+      // 1. Incrementar saldo de wallet
       const wallet = await WalletRepository.incrementBalance(userId, amount, t);
         
-      // 2. Register in outbox for auditing
+      // 2. Registrar en outbox para auditoría
+      const auditPayload = AuditPayloadBuilder.buildWalletLoadedPayload({
+        userId,
+        amount,
+        newBalance: parseFloat(wallet.balance.toString()),
+        transactionId: paymentResult.transactionId!
+      });
+      
       await OutboxRepository.create({
         aggregateId: userId,
         eventType: 'audit.wallet.loaded',
-        payload: {
-          aggregateId: userId,
-          eventType: 'wallet.loaded',
-          actor: {
-            id: userId,
-            role: 'bettor'
-          },
-          payload: {
-            userId,
-            amount,
-            newBalance: wallet.balance,
-            transactionId: paymentResult.transactionId
-          },
-          source: 'core'
-        }
+        payload: auditPayload
       }, t);
       
       return {
@@ -64,6 +50,16 @@ class LoadWalletUseCase {
         newBalance: parseFloat(wallet.balance.toString())
       };
     });
+  }
+  
+  private validateInput(amount: number, paymentToken: string): void {
+    if (amount <= 0) {
+      throw new Error('Amount must be greater than 0');
+    }
+    
+    if (!paymentToken || !paymentToken.startsWith('tok_')) {
+      throw new Error('Invalid payment token');
+    }
   }
   
   // Mock of payment charge
@@ -86,4 +82,4 @@ class LoadWalletUseCase {
   }
 }
 
-export default new LoadWalletUseCase();
+export default new LoadWalletService();

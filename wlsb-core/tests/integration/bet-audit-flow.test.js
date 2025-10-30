@@ -4,7 +4,7 @@ const { connectRabbitMQ, closeRabbitMQ } = require('../../src/config/rabbitmq');
 const UserRepository = require('../../src/repositories/UserRepository').default;
 const EventRepository = require('../../src/repositories/EventRepository').default;
 const OutboxRepository = require('../../src/repositories/OutboxRepository').default;
-const PlaceBetUseCase = require('../../src/use-cases/PlaceBetUseCase').default;
+const PlaceBetService = require('../../src/services/PlaceBetService').default;
 const outboxPublisher = require('../../src/workers/outboxPublisher').default;
 const auditWorker = require('../../src/workers/auditWorker').default;
 
@@ -94,17 +94,21 @@ describe('End-to-End: Bet Placement → Outbox → RabbitMQ → MongoDB', () => 
   
   test('should create bet, add to outbox, publish to RabbitMQ, and save to MongoDB', async () => {
     // 1. Create bet (this should create an outbox event)
-    const bet = await PlaceBetUseCase.execute(
+    const result = await PlaceBetService.execute(
       testUser.id,
       testEvent.id,
       'home',
       100
     );
     
-    expect(bet).toBeDefined();
-    expect(bet.id).toBeDefined();
-    expect(parseFloat(bet.amount)).toBe(100);
-    expect(bet.option).toBe('home');
+    expect(result).toBeDefined();
+    expect(result.success).toBe(true);
+    expect(result.bet).toBeDefined();
+    expect(result.bet.id).toBeDefined();
+    expect(parseFloat(result.bet.amount)).toBe(100);
+    expect(result.bet.option).toBe('home');
+    
+    const bet = result.bet;
     
     // 2. Verify that the event is in the outbox table
     const outboxEvents = await OutboxRepository.findPending();

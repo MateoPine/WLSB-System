@@ -1,15 +1,9 @@
 import UserRepository from '../repositories/UserRepository';
+import { IGetBalanceOutput } from '../types/dtos';
 
-interface BalanceResult {
-  userId: string;
-  email: string;
-  balance: number;
-  updatedAt: Date;
-}
-
-class GetBalanceUseCase {
+class GetBalanceService {
   
-  async execute(email: string): Promise<BalanceResult> {
+  async execute(email: string): Promise<IGetBalanceOutput> {
     // Search user by email
     const user = await UserRepository.findByEmail(email);
     
@@ -22,12 +16,12 @@ class GetBalanceUseCase {
     }
     
     return {
+      success: true,
       userId: user.id,
       email: user.email,
-      balance: parseFloat(user.wallet.balance.toString()),
-      updatedAt: user.wallet.updated_at
+      balance: parseFloat(user.wallet.balance.toString())
     };
   }
 }
 
-export default new GetBalanceUseCase();
+export default new GetBalanceService();

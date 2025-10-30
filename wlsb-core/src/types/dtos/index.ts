@@ -1,81 +1,22 @@
-import { BetOption } from '../enums';
-import { IBet } from '../entities';
-
 /**
- * Input para PlaceBet Use Case
+ * DTOs (Data Transfer Objects)
+ * 
+ * Organizados por dominio:
+ * - bet.dto.ts: DTOs relacionados con apuestas
+ * - wallet.dto.ts: DTOs relacionados con billeteras
+ * - event.dto.ts: DTOs relacionados con eventos
+ * - common.dto.ts: DTOs genéricos y respuestas comunes
  */
-export interface IPlaceBetInput {
-  userId: string;
-  eventId: string;
-  option: BetOption;
-  amount: number;
-}
 
-/**
- * Output de PlaceBet Use Case
- */
-export interface IPlaceBetOutput {
-  bet: IBet;
-  success: boolean;
-  message?: string;
-}
+// Bet DTOs
+export * from './bet.dto';
 
-/**
- * Input para LoadWallet Use Case
- */
-export interface ILoadWalletInput {
-  userId: string;
-  amount: number;
-  transactionId?: string;
-}
+// Wallet DTOs
+export * from './wallet.dto';
 
-/**
- * Output de LoadWallet Use Case
- */
-export interface ILoadWalletOutput {
-  success: boolean;
-  transactionId: string;
-  newBalance: number;
-  message?: string;
-}
+// Event DTOs
+export * from './event.dto';
 
-/**
- * Input para GetBalance Use Case
- */
-export interface IGetBalanceInput {
-  userId?: string;
-  email?: string;
-}
+// Common DTOs
+export * from './common.dto';
 
-/**
- * Output de GetBalance Use Case
- */
-export interface IGetBalanceOutput {
-  userId: string;
-  email: string;
-  balance: number;
-}
-
-/**
- * Respuesta genérica de éxito
- */
-export interface ISuccessResponse<T = any> {
-  success: true;
-  data: T;
-  message?: string;
-}
-
-/**
- * Respuesta genérica de error
- */
-export interface IErrorResponse {
-  success: false;
-  error: string;
-  code?: string;
-  details?: any;
-}
-
-/**
- * Union type para respuestas
- */
-export type IApiResponse<T = any> = ISuccessResponse<T> | IErrorResponse;
