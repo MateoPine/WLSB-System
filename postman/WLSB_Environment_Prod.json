@@ -1,0 +1,81 @@
+{
+  "id": "wlsb-env-prod",
+  "name": "WLSB Production",
+  "values": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.wlsb.com",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "webApiUrl",
+      "value": "https://api.wlsb.com",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "coreUrl",
+      "value": "http://core:3001",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "notificationUrl",
+      "value": "http://notification:3002",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "fiscalToken",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "adminToken",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "email",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "eventId",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "betId",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "paymentToken",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    }
+  ],
+  "_postman_variable_scope": "environment",
+  "_postman_exported_at": "2025-10-31T12:00:00.000Z",
+  "_postman_exported_using": "Postman/10.19.0"
+}

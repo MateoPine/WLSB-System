@@ -1,0 +1,224 @@
+import { WebClient } from '@slack/web-api';
+import { NotificationAdapter, NotificationData, EventReport, WeeklyReport } from '../types';
+
+export class SlackAdapter implements NotificationAdapter {
+  private client: WebClient;
+  private channel: string;
+  private isInitialized: boolean = false;
+
+  constructor(token: string, channel: string) {
+    this.client = new WebClient(token);
+    this.channel = channel;
+  }
+
+  /**
+   * Initialize and verify Slack connection
+   */
+  async initialize(): Promise<void> {
+    try {
+      // Test authentication
+      const authTest = await this.client.auth.test();
+      console.log(`[Slack] Connected as bot: ${authTest.user}`);
+      this.isInitialized = true;
+    } catch (error) {
+      console.error('[Slack] Failed to initialize:', error);
+      this.isInitialized = false;
+      throw error;
+    }
+  }
+
+  /**
+   * Send notification based on type
+   */
+  async send(type: string, data: NotificationData): Promise<void> {
+    if (!this.isInitialized) {
+      throw new Error('Slack adapter not initialized. Call initialize() first.');
+    }
+
+    try {
+      if (type === 'event_report') {
+        await this.sendEventReport(data as EventReport);
+      } else if (type === 'weekly_report') {
+        await this.sendWeeklyReport(data as WeeklyReport);
+      } else {
+        console.warn(`[Slack] Unknown notification type: ${type}`);
+      }
+    } catch (error) {
+      console.error(`[Slack] Failed to send ${type}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Send Event Report notification (REQ10)
+   */
+  private async sendEventReport(report: EventReport): Promise<void> {
+    const profitEmoji = report.profit >= 0 ? '💰' : '📉';
+    const profitColor = report.profit >= 0 ? '#36a64f' : '#ff0000';
+
+    const blocks = [
+      {
+        type: 'header',
+        text: {
+          type: 'plain_text',
+          text: `${profitEmoji} Event Result Report`,
+          emoji: true,
+        },
+      },
+      {
+        type: 'section',
+        fields: [
+          {
+            type: 'mrkdwn',
+            text: `*Match:*\n${report.homeTeam} vs ${report.awayTeam}`,
+          },
+          {
+            type: 'mrkdwn',
+            text: `*Result:*\n${report.result}`,
+          },
+          {
+            type: 'mrkdwn',
+            text: `*Event ID:*\n\`${report.eventId}\``,
+          },
+          {
+            type: 'mrkdwn',
+            text: `*Profit:*\n$${report.profit.toFixed(2)} (${report.profitMargin.toFixed(2)}%)`,
+          },
+        ],
+      },
+      {
+        type: 'divider',
+      },
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `*Betting Statistics:*\n• Total Bets: ${report.betsReceived}\n• Winning Bets: ${report.betsWon}\n• Total Staked: $${report.totalStaked.toFixed(2)}\n• Total Paid: $${report.totalPaid.toFixed(2)}`,
+        },
+      },
+    ];
+
+    await this.client.chat.postMessage({
+      channel: this.channel,
+      text: `Event Result: ${report.homeTeam} vs ${report.awayTeam}`,
+      blocks,
+      attachments: [
+        {
+          color: profitColor,
+          fields: [
+            {
+              title: 'Net Profit',
+              value: `$${report.profit.toFixed(2)}`,
+              short: true,
+            },
+            {
+              title: 'Profit Margin',
+              value: `${report.profitMargin.toFixed(2)}%`,
+              short: true,
+            },
+          ],
+        },
+      ],
+    });
+
+    console.log(`[Slack] Event report sent for ${report.eventId}`);
+  }
+
+  /**
+   * Send Weekly Report notification (REQ11)
+   */
+  private async sendWeeklyReport(report: WeeklyReport): Promise<void> {
+    const profitEmoji = report.profit >= 0 ? '📊' : '📉';
+    const profitColor = report.profit >= 0 ? '#36a64f' : '#ff0000';
+
+    const blocks = [
+      {
+        type: 'header',
+        text: {
+          type: 'plain_text',
+          text: `${profitEmoji} Weekly Profitability Report`,
+          emoji: true,
+        },
+      },
+      {
+        type: 'section',
+        fields: [
+          {
+            type: 'mrkdwn',
+            text: `*Week Period:*\n${report.weekStart} to ${report.weekEnd}`,
+          },
+          {
+            type: 'mrkdwn',
+            text: `*Total Profit:*\n$${report.profit.toFixed(2)} (${report.profitMargin.toFixed(2)}%)`,
+          },
+        ],
+      },
+      {
+        type: 'divider',
+      },
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `*Events Summary:*\n• Total Events: ${report.totalEvents}\n• Finished Events: ${report.finishedEvents}\n• Upcoming Events: ${report.upcomingEvents}`,
+        },
+      },
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `*Betting Summary:*\n• Total Bets: ${report.totalBets}\n• Winning Bets: ${report.winningBets}\n• Total Staked: $${report.totalStaked.toFixed(2)}\n• Total Paid: $${report.totalPaid.toFixed(2)}`,
+        },
+      },
+    ];
+
+    await this.client.chat.postMessage({
+      channel: this.channel,
+      text: `Weekly Report: ${report.weekStart} - ${report.weekEnd}`,
+      blocks,
+      attachments: [
+        {
+          color: profitColor,
+          fields: [
+            {
+              title: 'Net Profit',
+              value: `$${report.profit.toFixed(2)}`,
+              short: true,
+            },
+            {
+              title: 'Profit Margin',
+              value: `${report.profitMargin.toFixed(2)}%`,
+              short: true,
+            },
+          ],
+        },
+      ],
+    });
+
+    console.log(`[Slack] Weekly report sent for ${report.weekStart} - ${report.weekEnd}`);
+  }
+
+  /**
+   * Get adapter name
+   */
+  getName(): string {
+    return 'SlackAdapter';
+  }
+
+  /**
+   * Check if adapter is healthy
+   */
+  async isHealthy(): Promise<boolean> {
+    try {
+      if (!this.isInitialized) {
+        return false;
+      }
+      // Ping Slack API
+      const result = await this.client.auth.test();
+      return result.ok === true;
+    } catch (error) {
+      console.error('[Slack] Health check failed:', error);
+      return false;
+    }
+  }
+}
