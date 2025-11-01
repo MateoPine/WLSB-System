@@ -1,0 +1,131 @@
+import express, { Application } from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import dotenv from 'dotenv';
+import redisClient from './config/redis';
+import { requestLogger } from './middlewares/requestLogger';
+import { generalRateLimit } from './middlewares/rateLimit';
+import healthRouter from './routes/health';
+import eventsRouter from './routes/events';
+import authRouter from './routes/auth';
+import betsRouter from './routes/bets';
+import walletRouter from './routes/wallet';
+import devRouter from './routes/dev';
+
+// Cargar variables de entorno
+dotenv.config();
+
+const app: Application = express();
+const PORT = process.env.PORT || 3000;
+
+// ===================================
+// Middlewares de seguridad
+// ===================================
+app.use(helmet()); // Seguridad headers HTTP
+app.use(cors()); // CORS habilitado
+
+// ===================================
+// Middlewares de parseo
+// ===================================
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// ===================================
+// Middleware de logging (requestId)
+// ===================================
+app.use(requestLogger);
+
+// ===================================
+// Rate limiting general
+// ===================================
+app.use(generalRateLimit);
+
+// ===================================
+// Rutas
+// ===================================
+app.use(healthRouter);  // Monta las rutas directamente (el router ya define /health)
+app.use(eventsRouter);  // Monta las rutas directamente (el router ya define /events)
+app.use(authRouter);    // Rutas de autenticación (/auth/*)
+app.use(betsRouter);    // Rutas de apuestas (/bets)
+app.use(walletRouter);  // Rutas de wallet (/wallet/*)
+app.use(devRouter);     // Rutas de desarrollo (/dev/*) - Solo en dev/test
+
+// Ruta raíz
+app.get('/', (_req, res) => {
+  res.json({
+    service: 'WLSB Web API',
+    version: '1.0.0',
+    status: 'running',
+    endpoints: {
+      health: '/health',
+      events: '/events',
+      auth: {
+        callback: 'POST /auth/external/callback',
+        logout: 'POST /auth/logout',
+        me: 'GET /auth/me'
+      },
+      bets: 'POST /bets',
+      wallet: {
+        balance: 'GET /wallet/balance/:email',
+        load: 'POST /wallet/load'
+      },
+      dev: process.env.NODE_ENV !== 'production' ? {
+        info: 'GET /dev/info',
+        mockToken: 'POST /dev/payment/mock-token'
+      } : 'Not available in production'
+    }
+  });
+});
+
+// ===================================
+// Manejo de rutas no encontradas
+// ===================================
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    error: 'Endpoint not found',
+    path: req.path,
+    timestamp: new Date().toISOString()
+  });
+});
+
+// ===================================
+// Inicialización del servidor
+// ===================================
+async function startServer() {
+  try {
+    // Conectar a Redis
+    console.log('🔄 Connecting to Redis...');
+    redisClient.connect();
+    
+    // Iniciar servidor HTTP
+    app.listen(PORT, () => {
+      console.log(`✅ Web API running on port ${PORT}`);
+      console.log(`📍 Environment: ${process.env.NODE_ENV || 'development'}`);
+      console.log(`🔗 Core API URL: ${process.env.CORE_API_URL || 'http://localhost:3001'}`);
+    });
+  } catch (error) {
+    console.error('❌ Failed to start server:', error);
+    process.exit(1);
+  }
+}
+
+// ===================================
+// Graceful shutdown
+// ===================================
+process.on('SIGTERM', async () => {
+  console.log('📴 SIGTERM received, shutting down gracefully...');
+  await redisClient.disconnect();
+  process.exit(0);
+});
+
+process.on('SIGINT', async () => {
+  console.log('📴 SIGINT received, shutting down gracefully...');
+  await redisClient.disconnect();
+  process.exit(0);
+});
+
+// Iniciar servidor
+startServer();
+
+export default app;
