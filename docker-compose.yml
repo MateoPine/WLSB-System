@@ -1,0 +1,239 @@
+version: '3.8'
+
+# ============================================================
+# WLSB - Unified Docker Compose
+# Sprint Final: Core + Web API + Datastores + Nginx
+# ============================================================
+
+services:
+  # ==========================================================
+  # MySQL - Core Database (Transactional)
+  # ==========================================================
+  mysql:
+    image: mysql:8.0
+    container_name: wlsb-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_password}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-wlsb_core}
+      MYSQL_USER: ${MYSQL_USER:-wlsb_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wlsb_secret}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-root_password}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # MongoDB - Audit Logs (Event Sourcing)
+  # ==========================================================
+  mongodb:
+    image: mongo:7.0
+    container_name: wlsb-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: ${MONGO_DATABASE:-wlsb_audit}
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # RabbitMQ - Message Broker (Async Communication)
+  # ==========================================================
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    container_name: wlsb-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-wlsb}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}
+    ports:
+      - "5672:5672"    # AMQP protocol
+      - "15672:15672"  # Management UI
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # Redis - Cache + Sessions (Web API)
+  # ==========================================================
+  redis:
+    image: redis:7-alpine
+    container_name: wlsb-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # Core Service - Business Logic + Domain
+  # ==========================================================
+  core:
+    build:
+      context: ./wlsb-core
+      dockerfile: Dockerfile
+    container_name: wlsb-core
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3001
+      
+      # MySQL
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: ${MYSQL_USER:-wlsb_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wlsb_secret}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-wlsb_core}
+      
+      # MongoDB
+      MONGO_URL: mongodb://mongodb:27017/${MONGO_DATABASE:-wlsb_audit}
+      
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      
+      # JWT (shared secret with Web API)
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+    ports:
+      - "3001:3001"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3001/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    networks:
+      - wlsb-network
+    command: sh -c "npm run migrate && npm start"
+
+  # ==========================================================
+  # Web API - Gateway + Authentication + Cache
+  # ==========================================================
+  web-api:
+    build:
+      context: ./wlsb-web-api/web-api
+      dockerfile: Dockerfile
+    container_name: wlsb-web-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      
+      # Core API URL (internal network)
+      CORE_API_URL: http://core:3001
+      
+      # JWT Secret (must match Core)
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+      
+      # OAuth2 (mock for development)
+      OAUTH_CLIENT_ID: ${OAUTH_CLIENT_ID:-mock-client-id}
+      OAUTH_CLIENT_SECRET: ${OAUTH_CLIENT_SECRET:-mock-client-secret}
+      
+      # Payment Provider
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+    ports:
+      - "3000:3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      core:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # Nginx - Reverse Proxy (Basic, no replicas yet)
+  # ==========================================================
+  nginx:
+    image: nginx:alpine
+    container_name: wlsb-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    depends_on:
+      web-api:
+        condition: service_healthy
+      core:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - wlsb-network
+
+# ============================================================
+# Volumes
+# ============================================================
+volumes:
+  mysql_data:
+    driver: local
+  mongodb_data:
+    driver: local
+  rabbitmq_data:
+    driver: local
+  redis_data:
+    driver: local
+
+# ============================================================
+# Networks
+# ============================================================
+networks:
+  wlsb-network:
+    driver: bridge
+    name: wlsb-network
