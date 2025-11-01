@@ -12,7 +12,7 @@ export function createHealthRouter(
    * Health check endpoint
    * Verifies connection to RabbitMQ and Slack
    */
-  router.get('/health', async (req: Request, res: Response) => {
+  router.get('/health', async (_req: Request, res: Response) => {
     try {
       // Check RabbitMQ connection
       const rabbitMQStatus = await rabbitMQConsumer.isHealthy();
@@ -53,7 +53,7 @@ export function createHealthRouter(
   /**
    * Readiness check endpoint
    */
-  router.get('/ready', async (req: Request, res: Response) => {
+  router.get('/ready', async (_req: Request, res: Response) => {
     try {
       const rabbitMQStatus = await rabbitMQConsumer.isHealthy();
 
@@ -81,7 +81,7 @@ export function createHealthRouter(
   /**
    * Info endpoint
    */
-  router.get('/info', (req: Request, res: Response) => {
+  router.get('/info', (_req: Request, res: Response) => {
     res.json({
       service: 'notification-service',
       version: '1.0.0',

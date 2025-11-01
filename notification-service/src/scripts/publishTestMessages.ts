@@ -43,11 +43,11 @@ async function publishTestMessages() {
     console.log('🐰 Connecting to RabbitMQ...');
     console.log(`URL: ${config.rabbitmq.url}`);
 
-    connection = await amqp.connect(config.rabbitmq.url);
-    channel = await connection.createChannel();
+    connection = (await amqp.connect(config.rabbitmq.url)) as any;
+    channel = await (connection as any).createChannel();
 
     // Assert exchange
-    await channel.assertExchange(config.rabbitmq.exchange, 'topic', {
+    await channel!.assertExchange(config.rabbitmq.exchange, 'topic', {
       durable: true,
     });
 
@@ -57,7 +57,7 @@ async function publishTestMessages() {
     console.log('📤 Publishing Event Report (result.set)...');
     const eventReportMessage = Buffer.from(JSON.stringify(sampleEventReport));
 
-    channel.publish(config.rabbitmq.exchange, 'result.set', eventReportMessage, {
+    channel!.publish(config.rabbitmq.exchange, 'result.set', eventReportMessage, {
       persistent: true,
       contentType: 'application/json',
       timestamp: Date.now(),
@@ -76,7 +76,7 @@ async function publishTestMessages() {
     console.log('📤 Publishing Weekly Report (week.report)...');
     const weeklyReportMessage = Buffer.from(JSON.stringify(sampleWeeklyReport));
 
-    channel.publish(config.rabbitmq.exchange, 'week.report', weeklyReportMessage, {
+    channel!.publish(config.rabbitmq.exchange, 'week.report', weeklyReportMessage, {
       persistent: true,
       contentType: 'application/json',
       timestamp: Date.now(),
@@ -99,7 +99,7 @@ async function publishTestMessages() {
       await channel.close();
     }
     if (connection) {
-      await connection.close();
+      await (connection as any).close();
     }
     console.log('\n🔌 Connection closed');
     process.exit(0);
