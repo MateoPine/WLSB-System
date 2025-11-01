@@ -5,4 +5,4 @@
  * import { EventMapper } from './mappers';
  */
 
-export { default as EventMapper } from './eventMapper';
+export { default as EventMapper } from './EventMapper';
