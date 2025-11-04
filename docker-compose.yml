@@ -36,7 +36,7 @@ services:
   # MongoDB - Audit Logs (Event Sourcing)
   # ==========================================================
   mongodb:
-    image: mongo:7.0
+    image: mongo:4.4
     container_name: wlsb-mongodb
     restart: unless-stopped
     environment:
@@ -46,7 +46,7 @@ services:
     volumes:
       - mongodb_data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      test: ["CMD", "mongo", "--eval", "db.adminCommand('ping')"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -141,7 +141,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-      start_period: 40s
+      start_period: 120s
     networks:
       - wlsb-network
     command: sh -c "npm run migrate && npm start"
