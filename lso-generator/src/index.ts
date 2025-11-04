@@ -1,0 +1,20 @@
+import 'dotenv/config';
+
+console.log('╔════════════════════════════════════════╗');
+console.log('║   ⚽ LSO Generator v1.0 - Gemini       ║');
+console.log('║   Solo Fútbol - GRATIS                 ║');
+console.log('╚════════════════════════════════════════╝');
+console.log('');
+console.log('📋 Comandos disponibles:');
+console.log('');
+console.log('  npm run generate  →  Generar partidos de fútbol');
+console.log('  npm test          →  Ejecutar tests');
+console.log('  npm run build     →  Compilar proyecto');
+console.log('  npm run dev       →  Modo desarrollo');
+console.log('');
+console.log('💡 Para generar fixtures, ejecuta:');
+console.log('   npm run generate');
+console.log('');
+console.log('🎁 API Key GRATIS en:');
+console.log('   https://aistudio.google.com/app/apikey');
+console.log('');
