@@ -1,0 +1,834 @@
+ADR-001 — Separación del Servicio de Notificaciones
+📅 Fecha
+07/10/2025
+
+🧩 Contexto
+Inicialmente se evaluó incluir las notificaciones dentro del monolito principal.
+ Sin embargo, la letra del obligatorio establece la necesidad de un mecanismo flexible de notificación (actualmente Slack, pero potencialmente email u otros canales), y se busca evitar el acoplamiento entre la lógica del negocio y el canal de comunicación.
+
+⚙️ Decisión
+Se decidió separar el módulo de notificaciones del monolito principal, implementándolo como un servicio independiente comunicado mediante RabbitMQ (patrón Pub/Sub).
+
+🧠 Razonamiento
+Permite agregar o cambiar canales de notificación sin modificar el Core.
+
+
+Desacopla la lógica de negocio de la infraestructura de mensajería.
+
+
+Mejora la resiliencia del sistema: si las notificaciones fallan, el negocio sigue operativo.
+
+
+RabbitMQ garantiza entrega confiable y persistente de los mensajes.
+
+
+
+✅ Beneficios
+Alta extensibilidad (Slack, email, SMS, etc.).
+
+
+Independencia de despliegue y mantenimiento.
+
+
+Menor acoplamiento entre módulos.
+
+
+
+⚠️ Consecuencias
+Se agrega una dependencia externa (RabbitMQ).
+
+
+Requiere un proceso adicional de monitoreo y recuperación ante fallos.
+
+
+
+🔮 Futuras revisiones
+El servicio podría evolucionar hacia un Notification Hub, gestionando múltiples canales configurables dinámicamente.
+
+🧾 ADR-002 — Uso de Redis para Cache y Sesiones JWT
+📅 Fecha
+07/10/2025
+
+🧩 Contexto
+El sistema requiere un rendimiento eficiente y disponibilidad alta, especialmente durante picos de demanda en los eventos.
+ Asimismo, se necesita una forma de gestionar las sesiones JWT de los fiscales sin sobrecargar la base de datos.
+
+⚙️ Decisión
+Se decidió incorporar Redis como componente complementario para cache y almacenamiento de sesiones JWT.
+
+🧠 Razonamiento
+Redis permite guardar temporalmente datos de alta frecuencia (eventos activos, balances, etc.).
+
+
+Gestiona sesiones JWT en memoria, facilitando el logout y expiración controlada.
+
+
+Evita sobrecargar MySQL con lecturas repetitivas.
+
+
+Brinda baja latencia en consultas frecuentes.
+
+
+
+✅ Beneficios
+Mejora el rendimiento y tiempo de respuesta.
+
+
+Permite invalidar sesiones rápidamente.
+
+
+Disminuye la carga de la base de datos principal.
+
+
+
+⚠️ Consecuencias
+Introduce una dependencia externa que requiere configuración y monitoreo.
+
+
+Se deben definir estrategias de expiración (TTL) y limpieza del cache.
+
+
+
+🔮 Futuras revisiones
+Redis puede extenderse para manejar colas rápidas, rate limiting o contadores en tiempo real.
+
+🧾 ADR-003 — Decisión de no aplicar CQRS en esta versión
+📅 Fecha
+07/10/2025
+
+🧩 Contexto
+Se evaluó la posibilidad de aplicar el patrón CQRS (Command Query Responsibility Segregation) para separar los modelos de lectura y escritura.
+ El sistema actual utiliza un monolito modular, con:
+Core Monolith: lógica de negocio principal.
+
+
+MySQL: almacenamiento relacional.
+
+
+Redis: cache y sesiones JWT.
+
+
+RabbitMQ: mensajería asíncrona.
+
+
+Notification Service: módulo separado para notificaciones.
+
+
+Las operaciones son principalmente síncronas y de complejidad moderada.
+
+⚙️ Decisión
+Se decidió no implementar CQRS en esta versión del sistema.
+
+🧠 Razonamiento
+Las operaciones son simples y no justifican la segregación.
+
+
+Redis ya ofrece mejora en lecturas frecuentes.
+
+
+CQRS agregaría complejidad (modelos, proyecciones, sincronización).
+
+
+El equipo dispone de tiempo limitado y sin experiencia previa en CQRS.
+
+
+
+✅ Beneficios
+Simplificación del desarrollo y despliegue.
+
+
+Menor riesgo de inconsistencias.
+
+
+Arquitectura más fácil de mantener y comprender.
+
+
+
+⚠️ Consecuencias
+Las lecturas y escrituras compartirán el mismo modelo y base de datos.
+
+
+Si se requieren vistas optimizadas, deberán resolverse con cache o consultas dedicadas.
+
+
+
+🔮 Futuras revisiones
+Reevaluar CQRS en módulos de alta demanda (reportes, resultados, apuestas históricas) si el sistema escala.
+ADR – Elección de Base de Datos para el Sistema Core WLSB
+Título: Elección de Base de Datos Relacional (MySQL) para el Sistema Core WLSB
+ Estado: Aprobado
+ Fecha: 07/10/2025
+ Contexto:
+ El Sistema Core de WLSB (World Live Soccer Bets) es responsable de recibir los eventos y dividendos generados por la Plataforma LSO, aplicar criterios de validación (fraudes, dividendos fuera de rango, etc.), almacenar los eventos válidos, gestionar las apuestas realizadas por los usuarios y calcular los resultados y rentabilidad de cada evento.
+ El dominio incluye entidades con relaciones estrictas: usuarios, apuestas, eventos, resultados, ligas y dividendos, todas con dependencia mutua y requerimientos de consistencia fuerte.
+ Adicionalmente, el Core debe generar reportes de rentabilidad por evento y por semana, enviando dicha información a canales externos (por ejemplo, Slack).
+Los atributos de calidad principales identificados son:
+Consistencia y confiabilidad: Las transacciones financieras deben ser exactas.
+
+
+Disponibilidad: El sistema debe operar sin pérdida de datos ante fallos.
+
+
+Mantenibilidad y extensibilidad: El modelo de datos debe ser claro y fácilmente modificable.
+
+
+Rendimiento: Consultas eficientes sobre datos relacionales y agregaciones complejas.
+
+
+
+Decisión:
+ Se selecciona MySQL como base de datos principal del Sistema Core.
+
+Justificación:
+Modelo relacional y normalizado
+ El dominio está altamente estructurado: usuarios ↔ apuestas ↔ eventos ↔ ligas ↔ resultados.
+ Estas relaciones se expresan naturalmente mediante un modelo relacional, lo que simplifica la representación y las consultas.
+
+
+Integridad referencial y transacciones ACID
+ Las operaciones críticas (por ejemplo, registrar una apuesta, actualizar saldos o calcular rentabilidad) requieren transacciones atómicas y consistencia fuerte.
+ MySQL ofrece soporte completo para integridad referencial, llaves foráneas y rollback ante fallos, garantizando la coherencia de los datos financieros.
+
+
+Consultas y reportes complejos
+ Los reportes de rentabilidad por evento y semana (REQ10 y REQ11) involucran múltiples agregaciones (sumas, conteos, filtros, agrupaciones).
+ El lenguaje SQL y los índices relacionales permiten consultas eficientes y expresivas para estos casos.
+
+
+Compatibilidad con tácticas de rendimiento y escalabilidad
+
+
+Se utilizará Redis como cache para consultas de alta frecuencia (por ejemplo, consulta de saldo – REQ5).
+
+
+RabbitMQ absorberá la carga de mensajes y eventos entre sistemas, reduciendo el estrés sobre la base de datos.
+
+
+Réplicas de lectura de MySQL pueden utilizarse para escalar bajo picos de tráfico (por ejemplo, durante partidos en vivo).
+
+
+Seguridad y madurez tecnológica
+ MySQL ofrece mecanismos consolidados para cifrado, replicación y autenticación, alineándose con los requerimientos de comunicación segura y validación de integridad especificados en el documento del obligatorio.
+
+
+Ecosistema y soporte
+ MySQL cuenta con excelente soporte en entornos .NET y Node.js, frameworks ORM maduros (Entity Framework, Sequelize, etc.), y herramientas de migración, lo que simplifica la evolución del esquema y la integración continua.
+
+
+
+Alternativas consideradas:
+MongoDB: descartado para el Sistema Core debido a:
+
+
+Falta de integridad referencial nativa (se deberían gestionar manualmente las relaciones).
+
+
+Menor consistencia transaccional, lo que introduce riesgos en operaciones financieras.
+
+
+Dificultad para ejecutar reportes y consultas agregadas complejas.
+
+
+
+Consecuencias:
+Se garantiza consistencia y confiabilidad en todas las operaciones críticas del negocio.
+
+
+El modelo de datos es fácilmente mantenible y auditable.
+
+
+La escalabilidad se logra mediante réplicas y cache, no mediante particionado horizontal.
+
+
+El Core mantiene una arquitectura centrada en la integridad, mientras servicios satélite (como notificaciones o analítica futura) podrán adoptar modelos más flexibles como MongoDB si lo requieren.
+
+
+🧱 Arquitectura General — Monolito Modular + Servicio de Notificaciones
+🧩 Visión general
+El sistema se basa en un monolito modular que concentra toda la lógica del negocio, complementado con un servicio externo de notificaciones.
+ Ambos se comunican de forma asíncrona a través de RabbitMQ (cola de mensajes).
+ Además, se utilizan Redis y MySQL para almacenamiento rápido y persistente, respectivamente.
+
+⚙️ Componentes
+Componente
+Rol principal
+Tecnologías
+Core Monolith
+Lógica de negocio principal (usuarios, apuestas, eventos, pagos) y API REST
+Node.js + Express + Sequelize + MySQL
+Notification Service
+Escucha eventos del sistema (vía RabbitMQ) y envía notificaciones (Slack, email, etc.)
+Node.js + RabbitMQ
+MySQL
+Base de datos relacional persistente
+MySQL 8
+Redis
+Cache de datos frecuentes y almacenamiento de sesiones JWT
+Redis 7
+RabbitMQ
+Comunicación pub/sub entre módulos
+RabbitMQ 3
+
+
+🔄 Flujo de comunicación
+El usuario interactúa con la API REST del monolito.
+
+
+El monolito procesa la solicitud (por ejemplo, crear una apuesta) y guarda los datos en MySQL.
+
+
+Se registra un evento en la tabla Outbox del monolito.
+
+
+Un worker interno del monolito publica esos eventos a RabbitMQ.
+
+
+El servicio de notificaciones escucha los mensajes desde RabbitMQ y actúa según el tipo de evento.
+
+
+🔐 Redis se usa para cachear datos y validar sesiones JWT de manera rápida, sin recargar la base.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+📅 Sprint Planning Actualizado - 20 Días (4 Sprints)
+🎯 Objetivo General
+Entregar sistema WLSB funcional con arquitectura documentada, testeado bajo carga 10x, y listo para demo.
+
+📊 Sprint 1: Fundaciones (Días 1-5) 🏗️
+Objetivo: Infraestructura básica + componentes standalone funcionando
+Dev 1: Core + MySQL + MongoDB ⚙️
+Día 1 (Setup - 8h)
+Setup proyecto Core (Express + TypeScript/JS)
+Configurar Sequelize + MySQL
+Schema inicial: users, wallets, events, bets, outbox
+Setup MongoDB + driver
+Healthcheck básico: GET /health
+Día 2 (Modelos + Repos - 8h)
+Models Sequelize: User, Wallet, Event, Bet, Outbox
+Repositories pattern para cada model
+Migrations + seeders básicos
+Tests unitarios de models
+Día 3 (Use Cases Core - 8h)
+PlaceBetUseCase (sin payment aún)
+GetBalanceUseCase (directo a DB)
+Endpoint /internal/bets (sin JWS aún)
+Endpoint /internal/wallet/:email
+Día 4 (Outbox + Audit Worker - 8h)
+Outbox Pattern: tabla + publicador worker
+RabbitMQ connection + publisher
+Audit Worker: consume audit.* → MongoDB
+Índices MongoDB (timestamp, aggregateId, etc.)
+Test: Crear apuesta → evento en outbox → RabbitMQ
+Día 5 (Integración + Buffer - 6h)
+Docker Compose: Core + MySQL + MongoDB + RabbitMQ
+Variables de entorno (.env.example)
+README con instrucciones setup
+Bugfixes del sprint
+Integration test: POST /internal/bets → DB + Audit log
+Entregables Sprint 1 - Dev 1:
+✅ Core responde en /health
+✅ Apuesta se guarda en MySQL
+✅ Evento auditable llega a MongoDB
+✅ docker-compose up levanta Core stack
+
+Dev 2: Web API + Redis + Docker 🌐
+Día 1 (Setup - 8h)
+Setup proyecto Web API (Express)
+Configurar Redis (ioredis)
+Endpoints básicos: GET /health, GET /events
+Middleware de logging (requestId)
+Día 2 (Auth + JWT - 8h)
+OAuth2 mock (endpoint /auth/external/callback)
+JWT generation para apostadores
+Middleware authenticate (verifica JWT)
+Redis: guardar sesiones session:{userId}
+Día 3 (Endpoints principales - 8h)
+POST /bets → forward a Core (HTTP sin JWS aún)
+GET /wallet/balance/:email → forward a Core
+POST /wallet/load (recibe token, sin Payment aún)
+Rate limiting básico (Redis)
+Día 4 (Cache + Payment Mock - 8h)
+Cache Redis: email:{email}, wallet:{userId}
+Payment Adapter mock básico
+Endpoint dev: POST /dev/payment/mock-token
+Tests: Generar token → cargar wallet
+Día 5 (Docker Compose Master - 6h)
+Docker Compose unificado (Core + Web API + datastores)
+Nginx básico (sin réplicas aún)
+Health checks en todos los servicios
+Variables de entorno centralizadas
+Integration test: Cliente → Web API → Core → DB
+Entregables Sprint 1 - Dev 2:
+✅ Web API responde en /health
+✅ Autenticación JWT funciona
+✅ Request llega de Web API a Core (HTTP)
+✅ docker-compose up levanta todo el sistema
+
+Dev 3: Notification + Testing Base 📊
+Día 1 (Setup - 8h)
+Setup proyecto Notification (Node.js)
+RabbitMQ consumer básico
+Slack SDK + webhook de prueba
+Healthcheck: verifica conexión RabbitMQ
+Día 2 (Slack Adapter - 8h)
+NotificationService (recibe eventos)
+SlackAdapter (formatea y envía mensajes)
+Consume cola notifications.queue
+Test: Publicar mensaje → aparece en Slack
+Día 3 (Tests Unitarios - 8h)
+Setup Jest/Mocha + Supertest
+Tests Web API: /health, /auth/external/callback
+Tests Core: PlaceBetUseCase (mock DB)
+Test Notification: SlackAdapter (mock Slack)
+CI config básico (GitHub Actions opcional)
+Día 4 (Postman Collection v1 - 6h)
+Collection con todos los endpoints actuales
+Variables de entorno (baseUrl, tokens)
+Requests: Auth, Create Bet, Get Balance
+Pre-request scripts para auth automático
+Exportar JSON + documentar en README
+Día 5 (Integración + E2E Test 1 - 6h)
+Test E2E: Auth → Place Bet → Verify in DB
+Test E2E: Evento en outbox → RabbitMQ → Audit log
+Documentar issues encontrados
+Ayudar a Dev 1 y 2 con integración
+Entregables Sprint 1 - Dev 3:
+✅ Notification conecta a RabbitMQ
+✅ Mensaje de prueba llega a Slack
+✅ Tests unitarios pasan (coverage >50%)
+✅ Postman collection funcional
+
+🎯 Checkpoint Sprint 1 (Día 5 - 18:00h)
+Demo interna (30min - todos juntos):
+docker-compose up sin errores
+Postman: Login → Place Bet → Get Balance
+Verificar en MySQL: apuesta guardada
+Verificar en MongoDB: audit log creado
+Verificar en Slack: mensaje de prueba
+Retrospectiva (30min):
+¿Qué salió bien?
+¿Qué mejorar?
+¿Blockers para Sprint 2?
+
+🔗 Sprint 2: Integración + LSO (Días 6-10)
+Objetivo: Flujo completo LSO → Core + JWS en todos los boundaries
+Dev 1: LSO Stack + JWS Core 🎲
+Día 6 (LSO Generator - 8h)
+Setup LSO Generator (Node.js + OpenAI/Claude API)
+Prompt engineering: generar 20 eventos semanales
+Función: generateWeeklyFixtures()
+Output: JSON con eventos + odds iniciales
+Test: Generar fixtures → validar estructura
+Día 7 (LSO Adapter - 8h)
+Pipeline: Validate → Dedupe → Map
+JWS signing (Jose library, RS256)
+Generar claves RSA (script npm run generate-keys)
+JWKS endpoint: GET /lso/.well-known/jwks.json
+Test: Generar JWS → verificar firma
+Día 8 (LSO → RabbitMQ - 8h)
+Publish a lso.incoming.queue (priority 5 events, 10 odds)
+Cron: Cada 60s para odds updates
+Simular odds updates (probabilidades gol)
+Redis: deduplicación eventos
+Test: 100 odds publicados → cola RabbitMQ
+Día 9 (Core LSO Workers - 8h)
+Workers RabbitMQ: consume lso.incoming.queue
+Verificar JWS (fetch JWKS, validar firma)
+Anti-replay: jti:lso-adapter:{jti} en Redis
+processEventsBatch() + processOddsUpdate()
+Distributed lock: lock:odds:{eventId}
+Test: 10 odds → procesados en <3s
+Día 10 (ApplyFilters + Integration - 6h)
+ApplyEventFilters() con 3 criterios (REQ7)
+Tabla event_filters + seed inicial
+Filtros aplicados antes de guardar eventos
+Integration test: LSO → Adapter → Queue → Core → MySQL
+Métricas: /metrics con queue stats
+Entregables Sprint 2 - Dev 1:
+✅ LSO genera 20 eventos con IA
+✅ LSO Adapter firma JWS correctamente
+✅ Core workers procesan 60 odds en <10s
+✅ Filtros funcionan (eventos bloqueados)
+
+Dev 2: JWS Web API + Payment + SSE 🔐
+Día 6 (JWS Signing - 8h)
+Generar claves RSA para Web API
+Helper signRequestToCore(data, userId)
+Actualizar todos los forwards a Core con JWS
+Test: Firma JWS → Core NO verifica aún (paso temporal)
+Día 7 (JWS Verification Core - 8h)
+Middleware en Core: verifyJWS()
+Keystore: mapear kid → public key
+Anti-replay: jti:web-api:{jti} en Redis
+Endpoint /internal/* protegido
+Test: Web API → Core con JWS válido/inválido
+Día 8 (Payment Adapter Real - 8h)
+Stripe adapter (usa token, NO tarjeta)
+Configuración: PAYMENT_PROVIDER=stripe|mock
+LoadWallet use case (Core): integrar Payment
+Test: Mock token → cobro exitoso → wallet updated
+Día 9 (SSE Setup - 8h)
+Endpoint GET /events/stream (SSE)
+Mantener mapa de clientes conectados
+Heartbeat cada 30s
+Test: Conectar con curl -N
+Día 10 (SSE + RabbitMQ - 6h)
+Consume web.updates.queue (routing: odds.updated)
+Broadcast odds updates a clientes SSE
+Test: Publicar odds → recibidos en SSE
+Integration test: LSO odds → Core → RabbitMQ → Web API → SSE
+Entregables Sprint 2 - Dev 2:
+✅ JWS verificado en Core (Web API y LSO)
+✅ Payment funciona (mock o Stripe test)
+✅ SSE conecta y recibe odds updates
+
+Dev 3: Tests E2E + Postman v2 ✅
+Día 6 (Tests LoadWallet - 8h)
+Test E2E: Generate token → Load wallet → Verify balance
+Test: Payment declined → error handling
+Test: Idempotency key → mismo resultado
+Mock Payment Adapter para tests
+Día 7 (Tests LSO Flow - 8h)
+Test: LSO publica evento → Core guarda → MySQL
+Test: LSO publica odds → Core actualiza → cache Redis
+Test: JWS inválido → rechazado por Core
+Test: Replay attack → detectado por anti-replay
+Día 8 (Postman Collection v2 - 6h)
+Actualizar con nuevos endpoints
+LSO: Generate fixtures (si expuesto)
+Payment: Mock token endpoint
+Tests automáticos en Postman (assertions)
+Documentar JWS en descripción
+Día 9 (Tests Notification - 6h)
+Test: Publicar result.set → llega a Slack
+Test: EmailAdapter mock (preparar futuro)
+Test: Notification con retry (NACK + requeue)
+Coverage report: generar HTML
+Día 10 (Integration Master Test - 6h)
+Test E2E completo: Auth → Bet → LSO odds → SSE update
+Test: Audit logs en MongoDB para todas las operaciones
+Documentar en README: cómo correr tests
+Pair con Dev 1: Validar flujo LSO end-to-end
+Entregables Sprint 2 - Dev 3:
+✅ Tests E2E: LoadWallet + LSO flow
+✅ Coverage >70%
+✅ Postman v2 con todos los endpoints
+✅ Slack recibe notificaciones
+
+🎯 Checkpoint Sprint 2 (Día 10 - 18:00h)
+Demo interna (45min):
+LSO Generator → crea eventos con IA
+LSO Adapter → firma JWS → publica a cola
+Core workers → procesan 30 odds en paralelo
+Postman: Cargar wallet con token → balance updated
+SSE: Conectar y recibir odds en tiempo real
+MongoDB: Verificar audit logs
+Métricas:
+Latencia LSO → Core: <2s
+Workers procesando: 30+ eventos/min
+Tests passing: >70% coverage
+
+🔒 Sprint 3: Features Completos + Seguridad (Días 11-15)
+Objetivo: Completar todos los REQs funcionales + autenticación robusta
+Dev 1: Use Cases Avanzados + Filtros 🎯
+Día 11 (SetResult Use Case - 8h)
+SetResultUseCase: calcular ganadores
+Actualizar wallets en transacción
+Calcular rentabilidad del evento
+Publicar result.set con reporte
+Endpoint /internal/events/result (sin auth aún)
+Test: Ingresar resultado → ganadores cobran
+Día 12 (Autorización Roles - 8h)
+Middleware authorizeRole(...roles)
+Proteger /internal/events/result → solo fiscales
+Tabla users: agregar columna role
+Seed: crear usuarios fiscal y admin
+Test: Fiscal puede, apostador no puede
+Día 13 (UpdateFilters + GetFilters - 8h)
+Endpoint POST /internal/filters → solo fiscal/admin
+Endpoint GET /internal/filters
+Invalidar cache Redis al actualizar
+Auditoría: audit.filters.updated
+Test: Actualizar filtro → aplicado en próximo evento
+Día 14 (GenerateWeeklyReport - 8h)
+Endpoint POST /internal/reports/weekly → solo admin
+Función generateWeeklyReport(startDate, endDate)
+Queries agregadas (count, sum, group by)
+Publicar week.report a RabbitMQ
+Test: Generar reporte → aparece en Slack
+Día 15 (Optimistic Locking + Buffer - 6h)
+Optimistic locking en odds (columna version)
+Retry logic en workers si stale data
+Métricas: contador de retries
+Bugfixes sprint 3
+Code review con Dev 2
+Entregables Sprint 3 - Dev 1:
+✅ SetResult funciona (solo fiscales)
+✅ UpdateFilters funciona (fiscal/admin)
+✅ Weekly report generado por admin
+✅ Todos los REQs Core completos
+
+Dev 2: Auth Completa + SSE Broadcast 🔑
+Día 11 (Fiscal Login JWT - 8h)
+Endpoint POST /auth/fiscal/login (email + password)
+Generar JWT con rol incluido
+Redis: guardar sesión session:{userId}
+Middleware: extraer userId y rol de JWT
+Test: Login fiscal → JWT válido
+Día 12 (OAuth2 Integration - 8h)
+OAuth2 flow completo (Auth0, Google, o mock)
+Callback: POST /auth/external/callback
+Crear usuario si no existe (external_id)
+Generar JWT para apostador
+Test: OAuth flow → JWT apostador
+Día 13 (Rate Limiting Avanzado - 8h)
+Rate limit por IP: 100 req/min
+Rate limit por usuario: 20 bets/min
+Sliding window (Redis)
+Headers: X-RateLimit-Remaining
+Test: Exceder límite → 429 Too Many Requests
+Día 14 (SSE Broadcast Odds - 8h)
+Core publica odds.updated después de procesar LSO
+Web API consume y broadcast a clientes SSE
+Cache Redis: event:{eventId}:odds (TTL 30s)
+Test: Odds update → todos los clientes reciben
+Día 15 (Health Checks Avanzados - 6h)
+Health check verifica dependencias (Redis, Core)
+Readiness probe: /ready
+Graceful shutdown (SIGTERM handler)
+Logs estructurados (JSON con requestId)
+Code review con Dev 1
+Entregables Sprint 3 - Dev 2:
+✅ Login fiscal funciona (JWT)
+✅ OAuth2 para apostadores
+✅ Rate limiting protege endpoints
+✅ SSE broadcast odds updates
+
+Dev 3: Tests Completos + Docs v1 📚
+Día 11 (Tests SetResult - 8h)
+Test E2E: Fiscal login → Set result → Ganadores cobran
+Test: Apostador intenta set result → 403
+Test: Reporte enviado a Slack
+Test: Audit log de set result en MongoDB
+Día 12 (Tests Filtros + Weekly Report - 8h)
+Test: Admin actualiza filtro → evento bloqueado
+Test: Admin genera weekly report → Slack
+Test: Apostador intenta update filters → 403
+Test: Cache invalidado correctamente
+Día 13 (Seeding Script - 8h)
+Script npm run seed (users, events, bets)
+Crear 3 usuarios: apostador, fiscal, admin
+Crear 20 eventos (10 en vivo, 10 próximos)
+Crear 50 apuestas de ejemplo
+Documentar en README
+Día 14 (Documentación v1 - 8h)
+Estructura Views & Beyond (outline)
+Introducción + Contexto
+Vista de Módulos (diagrama UML)
+ADR-001 a ADR-003 (JWS, Redis, SSE)
+Tabla RNF → Táctica → Implementación
+Día 15 (Tests Integración Final - 6h)
+Test E2E: Flujo completo apostador (auth → bet → watch SSE)
+Test E2E: Flujo completo fiscal (login → set result)
+Test E2E: Flujo admin (weekly report)
+Coverage report: objetivo >80%
+Pair con Dev 1 y 2: Validar integración completa
+Entregables Sprint 3 - Dev 3:
+✅ Tests E2E todos los roles
+✅ Seeding script funcional
+✅ Docs v1 (50% completo)
+✅ Coverage >80%
+
+🎯 Checkpoint Sprint 3 (Día 15 - 18:00h)
+Demo interna completa (60min):
+Apostador: Login OAuth → Cargar wallet → Ver eventos → Apostar → Watch SSE
+Fiscal: Login JWT → Ingresar resultado → Verificar reporte Slack
+Admin: Login → Actualizar filtro → Generar weekly report
+Verificaciones:
+Todos los tests pasan
+Audit logs completos en MongoDB
+SSE funciona en tiempo real
+Go/No-Go para Sprint 4:
+¿Todos los REQs funcionales completos?
+¿Tests passing >80%?
+¿Demo funciona end-to-end?
+
+📈 Sprint 4: Escalabilidad + Documentación (Días 16-20)
+Objetivo: Sistema listo para picos 10x + documentación completa + demo ensayada
+Dev 1: Réplicas Core + Tuning ⚡
+Día 16 (Core Réplicas - 8h)
+Docker Compose: Core con 2 réplicas
+Verificar LSO workers: 2 instancias × 2 workers = 4 total
+Load balancing interno (RabbitMQ distribuye)
+Test: Apagar 1 réplica → otra sigue procesando
+Día 17 (Performance Tuning - 8h)
+RabbitMQ: ajustar prefetch (10 por worker)
+Redis: TTL óptimos (cache vs anti-replay)
+MySQL: índices adicionales si needed
+Outbox worker: ajustar intervalo (5s → 3s)
+Logs: reducir verbosity
+Día 18 (Monitoring + Metrics - 8h)
+Endpoint /metrics con:
+Queue stats (messages ready, unacked)
+Workers active/idle
+Cache hit rate
+DB connection pool
+Logs estructurados (JSON con timestamp)
+Correlation ID en todos los logs
+Día 19 (Bugfixes + Code Review - 8h)
+Revisar TODOs y FIXMEs
+Code review completo con Dev 2
+Refactoring si necesario
+Documentar decisiones importantes
+Día 20 (Demo Prep - 6h)
+Ensayar demo (flujo completo)
+Preparar datos de ejemplo interesantes
+Verificar logs limpios
+Mob session: Ensayar demo con equipo
+Entregables Sprint 4 - Dev 1:
+✅ Core escala con 2 réplicas
+✅ Métricas expuestas
+✅ Código limpio y reviewed
+
+Dev 2: Web API Réplicas + Infra Final 🏗️
+Día 16 (Web API Réplicas - 8h)
+Docker Compose: Web API con 2 réplicas
+Nginx: upstream con least_conn
+Health checks configurados
+Test: Apagar 1 réplica → Nginx rutea a otra
+Día 17 (Persistencia + Restart Policies - 8h)
+Volúmenes Docker para todos los datastores
+restart: unless-stopped en todos los servicios
+Health checks con condition: service_healthy
+Test: Reiniciar container → data persiste
+Día 18 (Docker Compose Production - 8h)
+Separar .env.example y .env
+Secrets management (no hardcodear passwords)
+Resource limits (CPU, memoria)
+Networks: separar internal vs external
+Documentar arquitectura Docker en README
+Día 19 (Infra Testing - 8h)
+Test: docker-compose down -v → docker-compose up → data OK
+Test: Simular crash de servicio → auto-restart
+Test: Health check falla → container reinicia
+Verificar logs en todos los servicios
+Día 20 (Demo Prep Infra - 6h)
+Script ./start.sh para levantar todo
+Script ./seed.sh para poblar datos
+README completo (Getting Started)
+Mob session: Ensayar demo con equipo
+Entregables Sprint 4 - Dev 2:
+✅ Infra completa (réplicas + persistencia)
+✅ Docker Compose production-ready
+✅ Scripts de setup automatizados
+
+Dev 3: Load Testing + Docs Completa 📊📚
+Día 16 (k6 Setup + Baseline - 8h)
+Setup k6 (instalar CLI)
+Script baseline: 100 usuarios × 2 min
+Endpoints testeados: /events, /wallet/balance
+Métricas: p95, p99, throughput, error rate
+Correr test y capturar resultados
+Día 17 (k6 Pico 10x - 8h)
+Script pico: 100 → 1000 usuarios × 5 min
+Simular flujo real: auth → list events → place bet
+Think time: 1-3s entre requests
+Capturar screenshots de métricas
+Análisis: degradación en p95 (<3x target)
+Día 18 (Documentación Completa - 10h) ⚠️ Día crítico
+Vista de Módulos: Diagrama UML + catálogo
+Vista C&C: Diagramas componentes + secuencia (PlaceBet, UpdateOdds, SetResult)
+Vista Deployment: Docker Compose diagram
+ADRs completos (7 ADRs mínimo):
+ADR-001: JWS para integridad
+ADR-002: Redis para hot reads
+ADR-003: SSE para push odds
+ADR-004: Outbox + RabbitMQ
+ADR-005: Tokenización PCI-DSS
+ADR-006: Cola asíncrona LSO→Core
+ADR-007: Nivel 2 disponibilidad
+Atributos de Calidad: Tabla RNF → Táctica → Evidencia
+Decisiones de Diseño: Justificaciones arquitectónicas
+Día 19 (Docs Finalización - 8h)
+Introducción + Contexto
+Gráficos k6 embebidos
+Postman collection en anexos
+Setup instructions
+Troubleshooting guide
+Revisar ortografía y formato
+Exportar a PDF (<40MB)
+Día 20 (Demo Final Prep - 6h)
+Slides para demo (5-10 diapositivas):
+Arquitectura general
+Flujos principales
+Evidencia picos 10x
+Decisiones clave
+Ensayar presentación (3 veces)
+Mob session: Demo completa con equipo
+Subir a gestión (PDF + repo tag)
+Entregables Sprint 4 - Dev 3:
+✅ k6 tests ejecutados (evidencia gráfica)
+✅ Documentación completa (PDF)
+✅ Slides demo
+✅ Sistema listo para entregar
+
+🎯 Checkpoint Sprint 4 - ENTREGA (Día 20 - 21:00h)
+Checklist Pre-Entrega (Día 20 - 16:00h):
+Dev 1:
+npm run seed funciona sin errores
+Core logs limpios
+Workers procesando visible en logs
+Código pusheado a main
+Dev 2:
+docker-compose up funciona first-time
+Postman collection importable
+README con instrucciones claras
+Variables de entorno documentadas
+Dev 3:
+PDF <40MB
+Carátula con link a GitHub
+k6 results en /docs/performance/
+Último commit antes de 21:00h
+Entrega (21:00h):
+Subir PDF a gestión.ort.edu.uy
+Tag en GitHub: v1.0.0-entrega-obligatorio
+Verificar que repo es privado en org del curso
+

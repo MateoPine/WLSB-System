@@ -2,7 +2,7 @@ import EventRepository from '../repositories/EventRepository';
 import OddsRepository from '../repositories/OddsRepository';
 import { EventStatus } from '../types';
 import { IListEventsInput, IListEventsOutput } from '../types/dtos';
-import EventMapper from '../mappers/eventMapper';
+import EventMapper from '../mappers/EventMapper';
 
 /**
  * Service para listar eventos

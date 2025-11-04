@@ -50,9 +50,8 @@ const AuditLogSchema = new Schema<IAuditLog>(
       correlationId: String,
     },
     actor: {
-      id: String,
-      type: String,
-      email: String,
+      type: Schema.Types.Mixed,
+      required: false,
     },
     timestamp: {
       type: Date,

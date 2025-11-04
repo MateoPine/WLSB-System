@@ -6,7 +6,7 @@ import EventRepository from '../../src/repositories/EventRepository';
 import OutboxRepository from '../../src/repositories/OutboxRepository';
 import WalletRepository from '../../src/repositories/WalletRepository';
 import OddsRepository from '../../src/repositories/OddsRepository';
-import { PlaceBetService } from '../../src/services/placeBetService';
+import { PlaceBetService } from '../../src/services/PlaceBetService';
 import outboxPublisher from '../../src/workers/outboxPublisher';
 import auditWorker from '../../src/workers/auditWorker';
 import User from '../../src/models/User';

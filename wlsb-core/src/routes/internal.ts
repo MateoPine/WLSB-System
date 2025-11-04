@@ -1,8 +1,8 @@
 import express, { Request, Response, Router } from 'express';
-import { PlaceBetService } from '../services/placeBetService';
-import { GetBalanceService } from '../services/getBalanceService';
-import { LoadWalletService } from '../services/loadWalletService';
-import { ListEventsService } from '../services/listEventsService';
+import { PlaceBetService } from '../services/PlaceBetService';
+import { GetBalanceService } from '../services/GetBalanceService';
+import { LoadWalletService } from '../services/LoadWalletService';
+import { ListEventsService } from '../services/ListEventsService';
 
 const router: Router = express.Router();
 
