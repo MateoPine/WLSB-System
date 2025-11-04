@@ -193,6 +193,44 @@ services:
       - wlsb-network
 
   # ==========================================================
+  # Notification Service - Slack + RabbitMQ Consumer
+  # ==========================================================
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    container_name: wlsb-notification
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3002
+      
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      RABBITMQ_QUEUE: notifications.queue
+      RABBITMQ_EXCHANGE: events.topic
+      
+      # Slack
+      SLACK_TOKEN: ${SLACK_TOKEN:-}
+      SLACK_CHANNEL: ${SLACK_CHANNEL:-rentabilidad}
+      
+      # Healthcheck
+      HEALTHCHECK_INTERVAL: 30000
+    ports:
+      - "3002:3002"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3002/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - wlsb-network
+
+  # ==========================================================
   # Nginx - Reverse Proxy (Basic, no replicas yet)
   # ==========================================================
   nginx:

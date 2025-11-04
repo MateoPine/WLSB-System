@@ -29,13 +29,17 @@ export class RabbitMQConsumer {
       });
 
       // Bind queue to exchange with routing keys
+      // Listen to all notification events (notification.*)
+      await this.channel!.bindQueue(this.config.queue, this.config.exchange, 'notification.#');
+      
+      // Also listen to result and report events (backward compatibility)
       await this.channel!.bindQueue(this.config.queue, this.config.exchange, 'result.set');
       await this.channel!.bindQueue(this.config.queue, this.config.exchange, 'week.report');
 
       this.isConnected = true;
       console.log(`[RabbitMQ] Connected successfully`);
       console.log(`[RabbitMQ] Queue: ${this.config.queue}`);
-      console.log(`[RabbitMQ] Listening to routing keys: result.set, week.report`);
+      console.log(`[RabbitMQ] Listening to routing keys: notification.#, result.set, week.report`);
 
       // Handle connection errors
       this.connection!.on('error', (err) => {

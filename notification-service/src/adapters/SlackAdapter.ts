@@ -40,8 +40,13 @@ export class SlackAdapter implements NotificationAdapter {
         await this.sendEventReport(data as EventReport);
       } else if (type === 'weekly_report') {
         await this.sendWeeklyReport(data as WeeklyReport);
+      } else if (type === 'bet_placed') {
+        await this.sendBetPlacedNotification(data);
+      } else if (type === 'wallet_loaded') {
+        await this.sendWalletLoadedNotification(data);
       } else {
-        console.warn(`[Slack] Unknown notification type: ${type}`);
+        // Generic notification for any other type
+        await this.sendGenericNotification(type, data);
       }
     } catch (error) {
       console.error(`[Slack] Failed to send ${type}:`, error);
@@ -196,6 +201,75 @@ export class SlackAdapter implements NotificationAdapter {
     });
 
     console.log(`[Slack] Weekly report sent for ${report.weekStart} - ${report.weekEnd}`);
+  }
+
+  /**
+   * Send Bet Placed notification
+   */
+  private async sendBetPlacedNotification(data: any): Promise<void> {
+    const blocks = [
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `🎲 *New Bet Placed*\n\n*Event:* ${data.eventName}\n*Option:* ${data.option}\n*Amount:* $${data.amount}\n*Odds:* ${data.oddValue}\n*Potential Win:* $${data.potentialWin.toFixed(2)}\n*User ID:* \`${data.userId}\``,
+        },
+      },
+    ];
+
+    await this.client.chat.postMessage({
+      channel: this.channel,
+      text: `New bet placed: ${data.eventName}`,
+      blocks,
+    });
+
+    console.log(`[Slack] Bet placed notification sent for bet ${data.betId}`);
+  }
+
+  /**
+   * Send Wallet Loaded notification
+   */
+  private async sendWalletLoadedNotification(data: any): Promise<void> {
+    const blocks = [
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `💳 *Wallet Loaded*\n\n*Amount:* $${data.amount}\n*New Balance:* $${data.newBalance}\n*Transaction ID:* \`${data.transactionId}\`\n*User ID:* \`${data.userId}\``,
+        },
+      },
+    ];
+
+    await this.client.chat.postMessage({
+      channel: this.channel,
+      text: `Wallet loaded: $${data.amount}`,
+      blocks,
+    });
+
+    console.log(`[Slack] Wallet loaded notification sent for user ${data.userId}`);
+  }
+
+  /**
+   * Send generic notification
+   */
+  private async sendGenericNotification(type: string, data: any): Promise<void> {
+    const message = `📢 *Notification: ${type}*\n\n\`\`\`${JSON.stringify(data, null, 2)}\`\`\``;
+
+    await this.client.chat.postMessage({
+      channel: this.channel,
+      text: `Notification: ${type}`,
+      blocks: [
+        {
+          type: 'section',
+          text: {
+            type: 'mrkdwn',
+            text: message,
+          },
+        },
+      ],
+    });
+
+    console.log(`[Slack] Generic notification sent for type ${type}`);
   }
 
   /**

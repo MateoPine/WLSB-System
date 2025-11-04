@@ -74,6 +74,22 @@ class PlaceBetService {
         payload: auditPayload
       }, t);
       
+      // 7. Registrar notificación en outbox
+      await OutboxRepository.create({
+        aggregateId: bet.id,
+        eventType: 'notification.bet.placed',
+        payload: {
+          betId: bet.id,
+          userId,
+          eventName: event.name,
+          option,
+          amount,
+          oddValue,
+          potentialWin: parseFloat(bet.potential_win.toString()),
+          timestamp: new Date().toISOString()
+        }
+      }, t);
+      
       return bet;
     });
     

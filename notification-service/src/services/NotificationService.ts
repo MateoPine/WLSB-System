@@ -26,8 +26,22 @@ export class NotificationService {
           await this.sendWeeklyReport(data);
           break;
 
+        case 'notification.bet.placed':
+          await this.sendBetPlacedNotification(data);
+          break;
+
+        case 'notification.wallet.loaded':
+          await this.sendWalletLoadedNotification(data);
+          break;
+
         default:
-          console.warn(`[NotificationService] Unknown routing key: ${routingKey}`);
+          // Handle any notification.* events
+          if (routingKey.startsWith('notification.')) {
+            console.log(`[NotificationService] Processing generic notification: ${routingKey}`);
+            await this.sendToAllAdapters(routingKey, data);
+          } else {
+            console.warn(`[NotificationService] Unknown routing key: ${routingKey}`);
+          }
       }
     } catch (error) {
       console.error('[NotificationService] Error processing message:', error);
@@ -49,6 +63,22 @@ export class NotificationService {
   private async sendWeeklyReport(data: NotificationData): Promise<void> {
     console.log('[NotificationService] Sending weekly report...');
     await this.sendToAllAdapters('weekly_report', data);
+  }
+
+  /**
+   * Send bet placed notification
+   */
+  private async sendBetPlacedNotification(data: NotificationData): Promise<void> {
+    console.log('[NotificationService] Sending bet placed notification...');
+    await this.sendToAllAdapters('bet_placed', data);
+  }
+
+  /**
+   * Send wallet loaded notification
+   */
+  private async sendWalletLoadedNotification(data: NotificationData): Promise<void> {
+    console.log('[NotificationService] Sending wallet loaded notification...');
+    await this.sendToAllAdapters('wallet_loaded', data);
   }
 
   /**

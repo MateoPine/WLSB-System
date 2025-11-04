@@ -34,7 +34,7 @@ export const slackConfig: SlackConfig = {
 
 // Server Configuration
 export const serverConfig: ServerConfig = {
-  port: parseInt(process.env.PORT || '3001', 10),
+  port: parseInt(process.env.PORT || '3002', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
 };
 

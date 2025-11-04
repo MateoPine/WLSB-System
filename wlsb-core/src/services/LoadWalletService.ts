@@ -44,6 +44,19 @@ class LoadWalletService {
         payload: auditPayload
       }, t);
       
+      // 3. Registrar notificación en outbox
+      await OutboxRepository.create({
+        aggregateId: userId,
+        eventType: 'notification.wallet.loaded',
+        payload: {
+          userId,
+          amount,
+          newBalance: parseFloat(wallet.balance.toString()),
+          transactionId: paymentResult.transactionId!,
+          timestamp: new Date().toISOString()
+        }
+      }, t);
+      
       return {
         success: true,
         transactionId: paymentResult.transactionId!,
