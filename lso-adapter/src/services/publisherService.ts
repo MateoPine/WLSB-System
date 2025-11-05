@@ -1,5 +1,6 @@
 import rabbitmqClient from '../config/rabbitmq';
 import { InternalEvent, InternalOdds } from '../types';
+import jwsService from './jwsService';
 
 /**
  * Servicio para publicar eventos y odds a RabbitMQ
@@ -7,12 +8,28 @@ import { InternalEvent, InternalOdds } from '../types';
 export class PublisherService {
   /**
    * Publica eventos con prioridad 5
+   * Cada evento se firma individualmente con su propio JTI
    */
-  async publishEvents(events: InternalEvent[], jws: string): Promise<number> {
+  async publishEvents(events: InternalEvent[]): Promise<number> {
     console.log(`\n📤 Publicando ${events.length} eventos...`);
     let published = 0;
 
     for (const event of events) {
+      // Crear payload para firmar (con un solo evento)
+      const payload = {
+        events: [event],
+        odds: [],
+        metadata: {
+          source: 'lso-adapter',
+          processedAt: new Date().toISOString(),
+          totalEvents: 1,
+          totalOdds: 0,
+        },
+      };
+      
+      // Firmar el payload
+      const jws = await jwsService.sign(payload);
+      
       const message = {
         type: 'event',
         data: event,
@@ -40,12 +57,28 @@ export class PublisherService {
 
   /**
    * Publica odds con prioridad 10
+   * Cada odd se firma individualmente con su propio JTI
    */
-  async publishOdds(odds: InternalOdds[], jws: string): Promise<number> {
+  async publishOdds(odds: InternalOdds[]): Promise<number> {
     console.log(`\n📤 Publicando ${odds.length} odds...`);
     let published = 0;
 
     for (const odd of odds) {
+      // Crear payload para firmar (con un solo odd)
+      const payload = {
+        events: [],
+        odds: [odd],
+        metadata: {
+          source: 'lso-adapter',
+          processedAt: new Date().toISOString(),
+          totalEvents: 0,
+          totalOdds: 1,
+        },
+      };
+      
+      // Firmar el payload
+      const jws = await jwsService.sign(payload);
+      
       const message = {
         type: 'odds',
         data: odd,
@@ -79,8 +112,7 @@ export class PublisherService {
    */
   async publishAll(
     events: InternalEvent[],
-    odds: InternalOdds[],
-    jws: string
+    odds: InternalOdds[]
   ): Promise<{
     eventsPublished: number;
     oddsPublished: number;
@@ -92,11 +124,11 @@ export class PublisherService {
 
     const startTime = Date.now();
 
-    // Publicar eventos (prioridad 5)
-    const eventsPublished = await this.publishEvents(events, jws);
+    // Publicar eventos (prioridad 5) - cada uno con su propio JWS
+    const eventsPublished = await this.publishEvents(events);
 
-    // Publicar odds (prioridad 10)
-    const oddsPublished = await this.publishOdds(odds, jws);
+    // Publicar odds (prioridad 10) - cada uno con su propio JWS
+    const oddsPublished = await this.publishOdds(odds);
 
     const duration = Date.now() - startTime;
     const total = eventsPublished + oddsPublished;

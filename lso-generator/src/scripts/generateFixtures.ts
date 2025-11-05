@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { FixtureGeneratorService } from '../services/fixtureGeneratorService';
+import rabbitmqClient from '../config/rabbitmq';
 
 /**
  * Script principal para generar fixtures de fútbol
@@ -12,7 +13,7 @@ async function main() {
   console.log('╚════════════════════════════════════════╝\n');
 
   // Leer configuración de .env
-  const apiKey = process.env.GOOGLE_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY;
 
   // Validar API key
   if (!apiKey) {
@@ -23,7 +24,7 @@ async function main() {
     console.error(`   2. Copia .env.example a .env:`);
     console.error(`      cp .env.example .env`);
     console.error(`   3. Edita .env y agrega tu API key:`);
-    console.error(`      GOOGLE_API_KEY=tu-key-aqui`);
+    console.error(`      GEMINI_API_KEY=tu-key-aqui`);
     console.error(`   4. Vuelve a ejecutar: npm run generate\n`);
     process.exit(1);
   }
@@ -93,9 +94,25 @@ async function main() {
     // Sugerencias
     console.log('💡 Próximos pasos:');
     console.log('   1. Revisa el archivo JSON generado');
-    console.log('   2. Usa este output como input para el LSO Adapter (Día 7)');
+    console.log('   2. Los fixtures se publicarán a RabbitMQ si está configurado');
     console.log('   3. Ejecuta los tests: npm test');
     console.log('');
+
+    // Publicar a RabbitMQ si está configurado
+    const rabbitmqUrl = process.env.RABBITMQ_URL;
+    if (rabbitmqUrl) {
+      try {
+        console.log('\n📡 Publicando fixtures a RabbitMQ...');
+        await rabbitmqClient.connect();
+        await rabbitmqClient.publishFixtures(fixtures);
+        await rabbitmqClient.disconnect();
+      } catch (error) {
+        console.warn('⚠️  No se pudo publicar a RabbitMQ (opcional):', error instanceof Error ? error.message : error);
+      }
+    } else {
+      console.log('\n💡 RabbitMQ no configurado (opcional). Para publicar automáticamente:');
+      console.log('   Agrega RABBITMQ_URL en .env');
+    }
 
     process.exit(0);
 
@@ -125,6 +142,12 @@ async function main() {
     }
     
     console.error('');
+    
+    // Cleanup RabbitMQ
+    try {
+      await rabbitmqClient.disconnect();
+    } catch {}
+    
     process.exit(1);
   }
 }

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import routes from './routes';
 import redisClient from './config/redis';
+import rabbitmqClient from './config/rabbitmq';
 import jwsService from './services/jwsService';
 
 const app = express();
@@ -47,6 +48,9 @@ async function start() {
     // Inicializar Redis
     await redisClient.connect();
 
+    // Inicializar RabbitMQ
+    await rabbitmqClient.connect();
+
     // Inicializar JWS Service
     await jwsService.initialize();
 
@@ -73,12 +77,14 @@ async function start() {
 process.on('SIGTERM', async () => {
   console.log('\n👋 Cerrando servidor...');
   await redisClient.disconnect();
+  await rabbitmqClient.disconnect();
   process.exit(0);
 });
 
 process.on('SIGINT', async () => {
   console.log('\n👋 Cerrando servidor...');
   await redisClient.disconnect();
+  await rabbitmqClient.disconnect();
   process.exit(0);
 });
 

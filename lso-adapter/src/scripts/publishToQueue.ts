@@ -78,11 +78,10 @@ async function publishToQueue() {
       process.exit(0);
     }
 
-    // 5. Publicar a RabbitMQ
+    // 5. Publicar a RabbitMQ (ahora sin JWS, se firma individualmente)
     const result = await publisherService.publishAll(
       payload.events,
-      payload.odds,
-      jws
+      payload.odds
     );
 
     // 6. Verificar queue stats

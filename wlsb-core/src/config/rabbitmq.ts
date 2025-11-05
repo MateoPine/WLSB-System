@@ -113,10 +113,72 @@ async function closeRabbitMQ(): Promise<void> {
   }
 }
 
+/**
+ * Crea un canal consumer con prefetch configurado
+ */
+async function createConsumerChannel(prefetchCount: number = 10): Promise<AmqpChannel> {
+  if (!connection) {
+    await connectRabbitMQ();
+  }
+  
+  const consumerChannel = await connection.createChannel();
+  
+  // Configurar prefetch para QoS
+  await consumerChannel.prefetch(prefetchCount);
+  
+  console.log(`[RabbitMQ] Consumer channel created with prefetch=${prefetchCount}`);
+  
+  return consumerChannel;
+}
+
+/**
+ * Consume mensajes de una cola
+ */
+async function consumeQueue(
+  queueName: string,
+  onMessage: (msg: amqp.ConsumeMessage) => Promise<void>,
+  prefetchCount: number = 10
+): Promise<{ channel: AmqpChannel; consumerTag: string }> {
+  const consumerChannel = await createConsumerChannel(prefetchCount);
+  
+  // Asegurar que la cola existe (con mismos argumentos que el adapter)
+  await consumerChannel.assertQueue(queueName, {
+    durable: true,
+    arguments: {
+      'x-max-priority': 10, // Debe coincidir con el adapter
+    },
+  });
+  
+  console.log(`[RabbitMQ] Waiting for messages in queue: ${queueName}`);
+  
+  // Consumir mensajes
+  const { consumerTag } = await consumerChannel.consume(
+    queueName,
+    async (msg) => {
+      if (msg) {
+        try {
+          await onMessage(msg);
+          // El ACK debe ser manual en el handler
+        } catch (error) {
+          console.error('[RabbitMQ] Error processing message:', error);
+          // El NACK debe ser manual en el handler
+        }
+      }
+    },
+    {
+      noAck: false, // Requerir ACK manual
+    }
+  );
+  
+  return { channel: consumerChannel, consumerTag };
+}
+
 export {
   connectRabbitMQ,
   getChannel,
   createChannel,
+  createConsumerChannel,
+  consumeQueue,
   publishEvent,
   closeRabbitMQ
 };

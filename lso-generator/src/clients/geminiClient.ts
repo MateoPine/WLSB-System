@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { WeeklyFixtures, WeeklyFixturesSchema } from '../types';
+import { v4 as uuidv4 } from 'uuid';
 
 export class GeminiClient {
   private ai: GoogleGenAI;
@@ -15,8 +16,12 @@ export class GeminiClient {
    */
   async generateWeeklyFixtures(eventsCount: number = 20): Promise<WeeklyFixtures> {
     console.log(`🤖 Llamando a Gemini para generar ${eventsCount} partidos de fútbol...`);
+    
+    // Generar UUIDs válidos en código ANTES de llamar a Gemini
+    const eventIds = Array.from({ length: eventsCount }, () => uuidv4());
+    console.log(`🔑 UUIDs generados en código: ${eventIds.length}`);
 
-    const prompt = this.buildPrompt(eventsCount);
+    const prompt = this.buildPrompt(eventsCount, eventIds);
 
     const response = await this.ai.models.generateContent({
       model: this.modelName,
@@ -52,6 +57,23 @@ export class GeminiClient {
     }
 
     console.log('✅ JSON parseado correctamente');
+    
+    // Reemplazar los UUIDs de Gemini con nuestros UUIDs válidos generados en código
+    console.log('🔄 Reemplazando UUIDs de Gemini con UUIDs válidos...');
+    const fixturesCount = Math.min(parsedData.fixtures.length, eventIds.length);
+    console.log(`   Reemplazando ${fixturesCount} fixtures de ${parsedData.fixtures.length} generados`);
+    
+    // Si Gemini generó más de lo solicitado, truncar primero
+    parsedData.fixtures = parsedData.fixtures.slice(0, eventIds.length);
+    
+    parsedData.fixtures.forEach((fixture: any, index: number) => {
+      const validUuid = eventIds[index];
+      fixture.event.eventId = validUuid;
+      fixture.odds.forEach((odd: any) => {
+        odd.eventId = validUuid;
+      });
+    });
+    console.log(`✅ UUIDs reemplazados correctamente (${parsedData.fixtures.length} fixtures)`);
 
     // Validar con Zod usando safeParse para mejor manejo de errores
     const validationResult = WeeklyFixturesSchema.safeParse(parsedData);
@@ -100,7 +122,7 @@ export class GeminiClient {
       });
 
       // Si tenemos suficientes fixtures válidos, continuar
-      if (validFixtures.length >= eventsCount * 0.8) { // Al menos 80% de los solicitados
+      if (validFixtures.length >= eventsCount * 0.5) { // Al menos 50% de los solicitados
         console.log(`✅ Recuperados ${validFixtures.length} fixtures válidos de ${parsedData.fixtures.length} totales`);
 
         const validated = {
@@ -113,7 +135,7 @@ export class GeminiClient {
         console.log(`✅ Usando ${validated.fixtures.length} fixtures válidos`);
         return validated;
       } else {
-        console.error(`❌ Solo se pudieron recuperar ${validFixtures.length} fixtures válidos (mínimo requerido: ${Math.ceil(eventsCount * 0.8)})`);
+        console.error(`❌ Solo se pudieron recuperar ${validFixtures.length} fixtures válidos (mínimo requerido: ${Math.ceil(eventsCount * 0.5)})`);
         throw new Error(`Validación fallida: solo ${validFixtures.length} fixtures válidos. Errores: ${JSON.stringify(validationResult.error.errors, null, 2)}`);
       }
     }
@@ -132,16 +154,22 @@ export class GeminiClient {
   /**
    * Construye el prompt para Gemini
    */
-  private buildPrompt(eventsCount: number): string {
+  private buildPrompt(eventsCount: number, eventIds: string[]): string {
     const now = new Date();
     const weekStart = new Date(now);
     weekStart.setDate(now.getDate() + 1); // Empieza mañana
     const weekEnd = new Date(weekStart);
     weekEnd.setDate(weekStart.getDate() + 7);
 
+    // Crear la lista de UUIDs para el prompt
+    const eventIdsList = eventIds.map((id, index) => `Partido ${index + 1}: "${id}"`).join('\n   - ');
+
     return `Eres un generador de datos de partidos de FÚTBOL para una plataforma de apuestas.
 
 **IMPORTANTE**: Debes generar EXACTAMENTE ${eventsCount} partidos. Ni más ni menos. Cuenta bien: ${eventsCount} partidos en total.
+
+**UUIDs PRE-GENERADOS** (Usa EXACTAMENTE estos UUIDs en el orden dado):
+   - ${eventIdsList}
 
 **Requisitos OBLIGATORIOS:**
 
@@ -188,8 +216,11 @@ export class GeminiClient {
    - Partidos equilibrados: odds similares (2.0-3.0)
    - Underdogs: odds altos (3.5-8.0)
 
-8. **UUIDs**: Genera UUIDs únicos válidos (formato: xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx donde y es 8, 9, a, o b).
-   IMPORTANTE: Verifica que cada UUID sea válido según RFC 4122. Usa solo caracteres hexadecimales [0-9a-f].
+8. **UUIDs**: USA LOS UUIDs PRE-GENERADOS proporcionados arriba. NO generes nuevos UUIDs.
+   - Para el Partido 1 usa el UUID proporcionado para Partido 1
+   - Para el Partido 2 usa el UUID proporcionado para Partido 2
+   - Y así sucesivamente...
+   - El eventId del evento Y de TODAS sus odds DEBEN ser el mismo UUID proporcionado
 
 9. **Horarios realistas**: Partidos entre las 12:00 y 22:00 UTC
 
@@ -203,7 +234,7 @@ export class GeminiClient {
   "fixtures": [
     {
       "event": {
-        "eventId": "550e8400-e29b-41d4-a716-446655440000",
+        "eventId": "${eventIds[0] || 'usa-uuid-partido-1'}",
         "sport": "football",
         "league": "Premier League",
         "homeTeam": "Manchester United",
@@ -214,35 +245,35 @@ export class GeminiClient {
       },
       "odds": [
         {
-          "eventId": "550e8400-e29b-41d4-a716-446655440000",
+          "eventId": "${eventIds[0] || 'usa-uuid-partido-1'}",
           "market": "match_winner",
           "selection": "home",
           "odds": 2.10,
           "timestamp": "${now.toISOString()}"
         },
         {
-          "eventId": "550e8400-e29b-41d4-a716-446655440000",
+          "eventId": "${eventIds[0] || 'usa-uuid-partido-1'}",
           "market": "match_winner",
           "selection": "draw",
           "odds": 3.40,
           "timestamp": "${now.toISOString()}"
         },
         {
-          "eventId": "550e8400-e29b-41d4-a716-446655440000",
+          "eventId": "${eventIds[0] || 'usa-uuid-partido-1'}",
           "market": "match_winner",
           "selection": "away",
           "odds": 3.20,
           "timestamp": "${now.toISOString()}"
         },
         {
-          "eventId": "550e8400-e29b-41d4-a716-446655440000",
+          "eventId": "${eventIds[0] || 'usa-uuid-partido-1'}",
           "market": "over_under",
           "selection": "over_2.5",
           "odds": 1.95,
           "timestamp": "${now.toISOString()}"
         },
         {
-          "eventId": "550e8400-e29b-41d4-a716-446655440000",
+          "eventId": "${eventIds[0] || 'usa-uuid-partido-1'}",
           "market": "both_teams_score",
           "selection": "yes",
           "odds": 1.80,
@@ -256,11 +287,12 @@ export class GeminiClient {
 
 **IMPORTANTE - VERIFICA ANTES DE RESPONDER**:
 - Genera EXACTAMENTE ${eventsCount} partidos completos de FÚTBOL (cuenta: ${eventsCount})
+- USA LOS UUIDs PRE-GENERADOS proporcionados arriba (NO generes nuevos)
 - Cada partido DEBE tener 5 odds (3 para match_winner + 1 para over_under + 1 para both_teams_score)
 - Usa equipos y ligas reales de fútbol
 - Retorna SOLO JSON válido, sin texto adicional
-- Asegúrate de que todos los UUIDs sean diferentes Y válidos (RFC 4122)
 - Estadios reales para cada equipo local
+- El eventId del evento y sus odds DEBEN coincidir
 - CUENTA los elementos del array "fixtures" antes de responder: debe tener ${eventsCount} elementos
 
 Genera EXACTAMENTE ${eventsCount} fixtures ahora en formato JSON:`;

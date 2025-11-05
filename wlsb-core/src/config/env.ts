@@ -17,6 +17,10 @@ export interface Config {
   mongo: {
     url: string;
   };
+  redis: {
+    host: string;
+    port: number;
+  };
   rabbitmq: {
     url: string;
   };
@@ -36,6 +40,11 @@ const config: Config = {
   
   mongo: {
     url: process.env.MONGO_URL || 'mongodb://localhost:27017/wlsb_audit'
+  },
+  
+  redis: {
+    host: process.env.REDIS_HOST || 'localhost',
+    port: parseInt(process.env.REDIS_PORT || '6379'),
   },
   
   rabbitmq: {
