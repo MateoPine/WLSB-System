@@ -1,7 +1,7 @@
 {
   "name": "lso-adapter",
   "version": "1.0.0",
-  "description": "LSO Adapter - JWS Signing & Validation Pipeline",
+  "description": "LSO Adapter - JWS Signing, RabbitMQ Publisher & Validation Pipeline",
   "main": "dist/index.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
@@ -9,9 +9,11 @@
     "start": "node dist/index.js",
     "test": "jest",
     "generate-keys": "ts-node src/scripts/generateKeys.ts",
-    "process-fixtures": "ts-node src/scripts/processFixtures.ts"
+    "process-fixtures": "ts-node src/scripts/processFixtures.ts",
+    "publish-to-queue": "ts-node src/scripts/publishToQueue.ts",
+    "start-odds-updater": "ts-node src/scripts/oddsUpdater.ts"
   },
-  "keywords": ["lso", "adapter", "jws", "jwks"],
+  "keywords": ["lso", "adapter", "jws", "jwks", "rabbitmq"],
   "author": "",
   "license": "ISC",
   "dependencies": {
@@ -20,12 +22,16 @@
     "redis": "^4.6.12",
     "zod": "^3.22.4",
     "dotenv": "^16.3.1",
-    "uuid": "^9.0.1"
+    "uuid": "^9.0.1",
+    "amqplib": "^0.10.3",
+    "node-cron": "^3.0.3"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
     "@types/node": "^20.10.0",
     "@types/uuid": "^9.0.7",
+    "@types/amqplib": "^0.10.4",
+    "@types/node-cron": "^3.0.11",
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.3.3",
