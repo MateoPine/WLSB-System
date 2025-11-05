@@ -33,9 +33,24 @@ export const WeeklyFixturesSchema = z.object({
   fixtures: z.array(FixtureSchema),
 });
 
+// ===== NUEVO: Schema para odds updates del Generator =====
+
+export const OddsUpdateSchema = z.object({
+  type: z.literal('odds_update'),
+  generatedAt: z.string().datetime(),
+  updateNumber: z.number(),
+  liveMatchesCount: z.number(),
+  odds: z.array(OddsSchema),
+});
+
+// Union type para fixtures O odds updates
+export const LSOInputSchema = z.union([
+  WeeklyFixturesSchema,
+  OddsUpdateSchema,
+]);
+
 // ===== SCHEMAS INTERNOS (después del pipeline) =====
 
-// Evento mapeado al formato interno
 export const InternalEventSchema = z.object({
   id: z.string().uuid(),
   sport: z.string(),
@@ -49,7 +64,6 @@ export const InternalEventSchema = z.object({
   processedAt: z.string().datetime(),
 });
 
-// Odds mapeados al formato interno
 export const InternalOddsSchema = z.object({
   id: z.string().uuid(),
   eventId: z.string().uuid(),
@@ -59,7 +73,6 @@ export const InternalOddsSchema = z.object({
   timestamp: z.string().datetime(),
 });
 
-// Payload completo que se firma con JWS
 export const SignedPayloadSchema = z.object({
   events: z.array(InternalEventSchema),
   odds: z.array(InternalOddsSchema),
@@ -77,6 +90,10 @@ export type Event = z.infer<typeof EventSchema>;
 export type Odds = z.infer<typeof OddsSchema>;
 export type Fixture = z.infer<typeof FixtureSchema>;
 export type WeeklyFixtures = z.infer<typeof WeeklyFixturesSchema>;
+
+// NUEVO: Tipos para odds updates
+export type OddsUpdate = z.infer<typeof OddsUpdateSchema>;
+export type LSOInput = z.infer<typeof LSOInputSchema>;
 
 export type InternalEvent = z.infer<typeof InternalEventSchema>;
 export type InternalOdds = z.infer<typeof InternalOddsSchema>;
@@ -107,10 +124,10 @@ export interface JWSHeader {
 }
 
 export interface JWSPayload extends SignedPayload {
-  iss: string;  // issuer
-  iat: number;  // issued at
-  exp: number;  // expiration
-  jti: string;  // JWT ID (para anti-replay)
+  iss: string;
+  iat: number;
+  exp: number;
+  jti: string;
 }
 
 export interface JWKSKey {
@@ -118,8 +135,8 @@ export interface JWKSKey {
   use: 'sig';
   kid: string;
   alg: 'RS256';
-  n: string;  // modulus
-  e: string;  // exponent
+  n: string;
+  e: string;
 }
 
 export interface JWKS {

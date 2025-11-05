@@ -16,11 +16,13 @@ export class MappingService {
     const odds: InternalOdds[] = [];
 
     fixtures.forEach((fixture) => {
-      // Mapear evento
-      const internalEvent = this.mapEvent(fixture);
-      events.push(internalEvent);
+      // Solo mapear evento si NO es dummy (odds updates no tienen eventos reales)
+      if (!this.isDummyEvent(fixture.event)) {
+        const internalEvent = this.mapEvent(fixture);
+        events.push(internalEvent);
+      }
 
-      // Mapear odds
+      // Siempre mapear odds
       const internalOdds = this.mapOdds(fixture);
       odds.push(...internalOdds);
     });
@@ -29,16 +31,25 @@ export class MappingService {
   }
 
   /**
+   * Verifica si un evento es dummy (contenedor de odds update)
+   */
+  private isDummyEvent(event: any): boolean {
+    return event.league === '__ODDS_UPDATE__' || 
+           event.homeTeam === '__DUMMY__' ||
+           event.awayTeam === '__DUMMY__';
+  }
+
+  /**
    * Mapea un evento individual
    */
   private mapEvent(fixture: Fixture): InternalEvent {
     return {
-      id: fixture.event.eventId, // Mantener el mismo ID
+      id: fixture.event.eventId,
       sport: fixture.event.sport,
       league: fixture.event.league,
       homeTeam: fixture.event.homeTeam,
       awayTeam: fixture.event.awayTeam,
-      startTime: fixture.event.scheduledAt, // Renombrado
+      startTime: fixture.event.scheduledAt,
       venue: fixture.event.venue,
       status: fixture.event.status,
       source: 'lso-generator',
@@ -51,7 +62,7 @@ export class MappingService {
    */
   private mapOdds(fixture: Fixture): InternalOdds[] {
     return fixture.odds.map((odd) => ({
-      id: uuidv4(), // Generar ID único para cada odd
+      id: uuidv4(),
       eventId: odd.eventId,
       market: odd.market,
       selection: odd.selection,

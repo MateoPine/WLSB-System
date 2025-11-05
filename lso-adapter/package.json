@@ -11,7 +11,7 @@
     "generate-keys": "ts-node src/scripts/generateKeys.ts",
     "process-fixtures": "ts-node src/scripts/processFixtures.ts",
     "publish-to-queue": "ts-node src/scripts/publishToQueue.ts",
-    "start-odds-updater": "ts-node src/scripts/oddsUpdater.ts"
+    "process-odds-update": "ts-node src/scripts/oddsUpdater.ts"
   },
   "keywords": ["lso", "adapter", "jws", "jwks", "rabbitmq"],
   "author": "",
