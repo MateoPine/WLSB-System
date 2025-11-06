@@ -358,7 +358,9 @@ services:
       rabbitmq:
         condition: service_healthy
       lso-generator:
-        condition: service_started
+        condition: service_healthy
+      lso-adapter:
+        condition: service_healthy
     command: sh -c "npm run worker"
     networks:
       - wlsb-network
