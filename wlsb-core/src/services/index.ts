@@ -9,3 +9,4 @@ export { PlaceBetService } from './PlaceBetService';
 export { GetBalanceService } from './GetBalanceService';
 export { LoadWalletService } from './LoadWalletService';
 export { ListEventsService } from './ListEventsService';
+export { default as EventFilterService } from './EventFilterService';

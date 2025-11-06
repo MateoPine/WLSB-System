@@ -3,6 +3,8 @@ import { PlaceBetService } from '../services/PlaceBetService';
 import { GetBalanceService } from '../services/GetBalanceService';
 import { LoadWalletService } from '../services/LoadWalletService';
 import { ListEventsService } from '../services/ListEventsService';
+import EventFilterService from '../services/EventFilterService';
+import { Event, Odds } from '../models';
 
 const router: Router = express.Router();
 
@@ -120,5 +122,67 @@ router.get('/events', async (req: Request, res: Response) => {
     });
   }
 });
+
+/**
+ * GET /internal/metrics
+ * 
+ * Estadísticas del sistema LSO
+ */
+router.get('/metrics', async (_req: Request, res: Response) => {
+  try {
+    const startTime = process.uptime();
+    
+    // 1. Obtener stats de filtros
+    const filterStats = await EventFilterService.getStats();
+    
+    // 2. Contar eventos en BD
+    const totalEvents = await Event.count();
+    const totalOdds = await Odds.count();
+    
+    // 3. Stats por estado
+    const eventsByStatus = {
+      pending: await Event.count({ where: { status: 'pending' } }),
+      live: await Event.count({ where: { status: 'live' } }),
+      finished: await Event.count({ where: { status: 'finished' } }),
+    };
+    
+    res.json({
+      success: true,
+      metrics: {
+        uptime: {
+          seconds: Math.floor(startTime),
+          formatted: formatUptime(startTime),
+        },
+        database: {
+          totalEvents,
+          totalOdds,
+          eventsByStatus,
+        },
+        filters: {
+          activeFilters: filterStats.totalActive,
+          byType: filterStats.byType,
+        },
+        timestamp: new Date().toISOString(),
+      },
+    });
+    
+  } catch (error) {
+    console.error('[Metrics] Error:', (error as Error).message);
+    res.status(500).json({
+      success: false,
+      error: (error as Error).message
+    });
+  }
+});
+
+/**
+ * Helper para formatear uptime
+ */
+function formatUptime(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${hours}h ${minutes}m ${secs}s`;
+}
 
 export default router;

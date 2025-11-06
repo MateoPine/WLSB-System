@@ -54,6 +54,18 @@ async function startConsumer() {
           console.log(`\n📥 Recibido: ${fixtures.fixtures?.length || 0} fixtures`);
           console.log(`   Período: ${fixtures.weekStart} → ${fixtures.weekEnd}`);
 
+          // Helper para derivar país de la liga
+          const getCountryFromLeague = (league: string): string | undefined => {
+            const leagueCountryMap: Record<string, string> = {
+              'Premier League': 'England',
+              'La Liga': 'Spain',
+              'Serie A': 'Italy',
+              'Bundesliga': 'Germany',
+              'Ligue 1': 'France',
+            };
+            return leagueCountryMap[league];
+          };
+
           // Recolectar todos los eventos y odds
           const allEvents: any[] = [];
           const oddsMap = new Map<string, any>(); // Agrupar odds por eventId
@@ -66,6 +78,7 @@ async function startConsumer() {
                 id: fixture.event.eventId, // Mapear eventId -> id
                 sport: fixture.event.sport,
                 league: fixture.event.league,
+                country: getCountryFromLeague(fixture.event.league), // Derivar país
                 homeTeam: fixture.event.homeTeam,
                 awayTeam: fixture.event.awayTeam,
                 startTime: fixture.event.scheduledAt, // Mapear scheduledAt -> startTime

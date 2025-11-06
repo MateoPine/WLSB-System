@@ -1,6 +1,7 @@
 import { Transaction } from 'sequelize';
 import { Event, Odds, Outbox } from '../models';
 import DistributedLockService from './distributedLockService';
+import EventFilterService from './EventFilterService';
 import { sequelize } from '../config/database';
 import { EventStatus } from '../types';
 
@@ -11,6 +12,8 @@ interface InternalEvent {
   awayTeam: string;
   startTime: string;
   status: EventStatus;
+  sport?: string;
+  country?: string;
 }
 
 interface InternalOdds {
@@ -39,7 +42,23 @@ export class ProcessingService {
   async processEvent(event: InternalEvent): Promise<{
     success: boolean;
     error?: string;
+    filtered?: boolean;
   }> {
+    // 0. Aplicar filtros ANTES de procesar (REQ7)
+    const passesFilters = await EventFilterService.applyEventFilters({
+      league: event.league,
+      sport: event.sport,
+      country: event.country,
+    });
+
+    if (!passesFilters) {
+      console.log(`🚫 Evento rechazado por filtros: ${event.id} (${event.homeTeam} vs ${event.awayTeam})`);
+      return {
+        success: true, // No es un error, simplemente no pasó filtros
+        filtered: true,
+      };
+    }
+
     const transaction = await sequelize.transaction();
 
     try {

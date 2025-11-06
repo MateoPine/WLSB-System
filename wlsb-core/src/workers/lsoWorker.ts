@@ -84,10 +84,14 @@ async function handleMessage(msg: ConsumeMessage): Promise<void> {
           awayTeam: event.awayTeam,
           startTime: event.startTime,
           status: event.status || 'PENDING',
+          sport: event.sport,
+          country: event.country,
         });
         
         if (!result.success) {
           console.error(`❌ Error procesando evento ${event.id}:`, result.error);
+        } else if (result.filtered) {
+          console.log(`🚫 Evento ${event.id} filtrado (no cumple criterios)`);
         }
       }
     }
