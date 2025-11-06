@@ -3,6 +3,7 @@ import UserRepository from '../repositories/UserRepository';
 import EventRepository from '../repositories/EventRepository';
 import WalletRepository from '../repositories/WalletRepository';
 import OddsRepository from '../repositories/OddsRepository';
+import { EventFilter } from '../models/EventFilter';
 import { UserRole, EventStatus } from '../types';
 
 async function seed(): Promise<void> {
@@ -137,6 +138,45 @@ async function seed(): Promise<void> {
     console.log(`User IDs:`);
     console.log(`  Bettor 1: ${bettor1.id}`);
     console.log(`  Bettor 2: ${bettor2.id}`);
+    console.log(`  Event 1 (live): ${event1.id}`);
+    console.log(`  Event 2 (live): ${event2.id}`);
+    
+    // 7. Seed event filters
+    console.log('[Seed] Creating event filters...');
+    
+    const filters = [
+      // Leagues
+      { filterType: 'league' as const, filterValue: 'Premier League', isActive: true },
+      { filterType: 'league' as const, filterValue: 'La Liga', isActive: true },
+      { filterType: 'league' as const, filterValue: 'Serie A', isActive: true },
+      { filterType: 'league' as const, filterValue: 'Bundesliga', isActive: true },
+      { filterType: 'league' as const, filterValue: 'Ligue 1', isActive: true },
+      
+      // Sports
+      { filterType: 'sport' as const, filterValue: 'football', isActive: true },
+      { filterType: 'sport' as const, filterValue: 'basketball', isActive: true },
+      { filterType: 'sport' as const, filterValue: 'tennis', isActive: false }, // Desactivado
+      
+      // Countries
+      { filterType: 'country' as const, filterValue: 'England', isActive: true },
+      { filterType: 'country' as const, filterValue: 'Spain', isActive: true },
+      { filterType: 'country' as const, filterValue: 'Italy', isActive: true },
+      { filterType: 'country' as const, filterValue: 'Germany', isActive: true },
+      { filterType: 'country' as const, filterValue: 'France', isActive: true },
+    ];
+    
+    for (const filter of filters) {
+      await EventFilter.create(filter);
+      const status = filter.isActive ? '✅' : '⏸️';
+      console.log(`[Seed] ${status} Filter: ${filter.filterType}=${filter.filterValue}`);
+    }
+    
+    console.log('[Seed] ✅ All seeds completed successfully');
+    console.log('');
+    console.log('Summary:');
+    console.log(`  Users: ${[bettor1.email, bettor2.email, fiscal.email, admin.email].length}`);
+    console.log(`  Events: 2 (1 pending, 1 live)`);
+    console.log(`  Event Filters: ${filters.length} (${filters.filter(f => f.isActive).length} active)`);
     console.log(`  Event 1 (live): ${event1.id}`);
     console.log(`  Event 2 (live): ${event2.id}`);
     

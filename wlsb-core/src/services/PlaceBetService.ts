@@ -81,7 +81,7 @@ class PlaceBetService {
         payload: {
           betId: bet.id,
           userId,
-          eventName: event.name,
+          eventName: `${event.home_team} vs ${event.away_team}`,
           option,
           amount,
           oddValue,

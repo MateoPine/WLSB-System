@@ -231,6 +231,188 @@ services:
       - wlsb-network
 
   # ==========================================================
+  # LSO Generator - Sports Fixtures Generator (Gemini AI)
+  # ==========================================================
+  lso-generator:
+    build:
+      context: ./lso-generator
+      dockerfile: Dockerfile
+    container_name: lso-generator
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3004
+      
+      # Google Gemini API
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      
+      # RabbitMQ (para publicar fixtures generados)
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      RABBITMQ_EXCHANGE: lso.generator.output
+      RABBITMQ_QUEUE: lso.generator.output.queue
+      
+      # Output directory
+      OUTPUT_DIR: /app/generated
+    ports:
+      - "3004:3004"
+    volumes:
+      - lso_generator_data:/app/generated
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3004/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # LSO Adapter - JWS Signing + RabbitMQ Publisher
+  # ==========================================================
+  lso-adapter:
+    build:
+      context: ./lso-adapter
+      dockerfile: Dockerfile
+    container_name: lso-adapter
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3003
+      
+      # Redis (Deduplication)
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      RABBITMQ_EXCHANGE: lso.incoming
+      RABBITMQ_QUEUE: lso.incoming.queue
+      
+      # JWS Keys
+      PRIVATE_KEY_PATH: /app/keys/private.key
+      PUBLIC_KEY_PATH: /app/keys/public.key
+      PUBLIC_JWK_PATH: /app/keys/public.jwk
+      
+      # Deduplication TTL (seconds)
+      DEDUP_TTL: 86400
+    ports:
+      - "3003:3003"
+    volumes:
+      - lso_adapter_output:/app/output
+      - lso_adapter_generated:/app/generated
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3003/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # LSO Adapter Worker - Consumes from Generator Queue
+  # ==========================================================
+  lso-adapter-worker:
+    build:
+      context: ./lso-adapter
+      dockerfile: Dockerfile
+    container_name: lso-adapter-worker
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      
+      # Redis (Deduplication)
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      RABBITMQ_EXCHANGE: lso.incoming
+      RABBITMQ_QUEUE: lso.incoming.queue
+      
+      # Generator Queue (consume from)
+      GENERATOR_EXCHANGE: lso.generator.output
+      GENERATOR_QUEUE: lso.generator.output.queue
+      
+      # JWS Keys
+      PRIVATE_KEY_PATH: /app/keys/private.key
+      PUBLIC_KEY_PATH: /app/keys/public.key
+      PUBLIC_JWK_PATH: /app/keys/public.jwk
+      
+      # Deduplication TTL (seconds)
+      DEDUP_TTL: 86400
+    volumes:
+      - lso_adapter_output:/app/output
+      - lso_adapter_generated:/app/generated
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      lso-generator:
+        condition: service_started
+    command: sh -c "npm run worker"
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # LSO Worker - Consumes from LSO Adapter Queue
+  # ==========================================================
+  lso-worker:
+    build:
+      context: ./wlsb-core
+      dockerfile: Dockerfile
+    container_name: lso-worker
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      
+      # MySQL
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: ${MYSQL_USER:-wlsb_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wlsb_secret}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-wlsb_core}
+      
+      # Redis (Anti-replay + Locks)
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      
+      # LSO Adapter
+      LSO_ADAPTER_URL: http://lso-adapter:3003
+      LSO_QUEUE_NAME: lso.incoming.queue
+      
+      # Worker Configuration
+      PREFETCH_COUNT: 10
+      ANTI_REPLAY_TTL_SECONDS: 3600
+      LOCK_TTL_SECONDS: 10
+      LOCK_MAX_RETRIES: 50
+      OUTBOX_ENABLED: true
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      lso-adapter:
+        condition: service_healthy
+    networks:
+      - wlsb-network
+    command: sh -c "npm run migrate && npm run worker"
+
+  # ==========================================================
   # Nginx - Reverse Proxy (Basic, no replicas yet)
   # ==========================================================
   nginx:
@@ -267,6 +449,12 @@ volumes:
   rabbitmq_data:
     driver: local
   redis_data:
+    driver: local
+  lso_generator_data:
+    driver: local
+  lso_adapter_output:
+    driver: local
+  lso_adapter_generated:
     driver: local
 
 # ============================================================

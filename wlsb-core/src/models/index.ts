@@ -4,6 +4,7 @@ import Event from './Event';
 import Bet from './Bet';
 import Outbox from './Outbox';
 import Odds from './Odds';
+import { EventFilter } from './EventFilter';
 
 // Define associations
 User.hasOne(Wallet, { foreignKey: 'user_id', as: 'wallet' });
@@ -18,4 +19,4 @@ Bet.belongsTo(Event, { foreignKey: 'event_id', as: 'event' });
 Event.hasOne(Odds, { foreignKey: 'event_id', as: 'odds' });
 Odds.belongsTo(Event, { foreignKey: 'event_id', as: 'event' });
 
-export { User, Wallet, Event, Bet, Outbox, Odds };
+export { User, Wallet, Event, Bet, Outbox, Odds, EventFilter };
