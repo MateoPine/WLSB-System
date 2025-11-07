@@ -4,72 +4,66 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 
 /**
- * Servicio principal para generar fixtures de fútbol
+ * Main service to generate fixtures
  */
 export class FixtureGeneratorService {
   private client: GeminiClient;
   private outputDir: string;
 
   constructor(apiKey: string, outputDir: string = './generated') {
-    console.log(`🚀 Inicializando FixtureGeneratorService con Gemini`);
+    console.log(`🚀 Initializing FixtureGeneratorService`);
     this.client = new GeminiClient(apiKey);
     this.outputDir = outputDir;
   }
 
   /**
-   * Genera fixtures semanales usando Gemini
+   * Generate weekly fixtures using Gemini
    */
   async generateWeeklyFixtures(eventsCount: number = 20): Promise<WeeklyFixtures> {
-    console.log(`\n⚽ Generando ${eventsCount} partidos de fútbol...`);
+    console.log(`\n⚽ Generating ${eventsCount} football matches...`);
     
     const startTime = Date.now();
     const fixtures = await this.client.generateWeeklyFixtures(eventsCount);
     const duration = Date.now() - startTime;
 
-    console.log(`\n✅ Generación completada en ${(duration / 1000).toFixed(2)}s`);
-    console.log(`📊 Partidos generados: ${fixtures.fixtures.length}`);
-    console.log(`📅 Semana: ${new Date(fixtures.weekStart).toLocaleDateString()} - ${new Date(fixtures.weekEnd).toLocaleDateString()}`);
+    console.log(`\n✅ Generation completed in ${(duration / 1000).toFixed(2)}s`);
+    console.log(`📊 Matches generated: ${fixtures.fixtures.length}`);
+    console.log(`📅 Week: ${new Date(fixtures.weekStart).toLocaleDateString()} - ${new Date(fixtures.weekEnd).toLocaleDateString()}`);
 
-    // Mostrar resumen por liga
+    // Show summary by league
     const leagueCounts = this.getLeaguesSummary(fixtures);
-    console.log('\n🏆 Distribución por liga:');
+    console.log('\n🏆 League distribution:');
     Object.entries(leagueCounts).forEach(([league, count]) => {
-      console.log(`   ${league}: ${count} partidos`);
+      console.log(`   ${league}: ${count} matches`);
     });
 
     return fixtures;
   }
 
   /**
-   * Guarda fixtures en un archivo JSON
+   * Save fixtures to a JSON file
    */
   async saveFixtures(fixtures: WeeklyFixtures): Promise<string> {
-    // Crear directorio si no existe
+    
     await fs.mkdir(this.outputDir, { recursive: true });
 
-    // Nombre del archivo basado en timestamp
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').split('.')[0];
     const filename = `fixtures-${timestamp}.json`;
     const filepath = path.join(this.outputDir, filename);
 
-    // Guardar JSON con formato legible
     await fs.writeFile(
       filepath, 
       JSON.stringify(fixtures, null, 2), 
       'utf-8'
     );
 
-    console.log(`\n💾 Fixtures guardados en: ${filepath}`);
-    
-    // Mostrar tamaño del archivo
-    const stats = await fs.stat(filepath);
-    console.log(`📦 Tamaño del archivo: ${(stats.size / 1024).toFixed(2)} KB`);
+    console.log(`\n💾 Fixtures saved to: ${filepath}`);
     
     return filepath;
   }
 
   /**
-   * Genera y guarda fixtures en un solo paso
+   * Generate and save fixtures in a single step
    */
   async generateAndSave(eventsCount: number = 20): Promise<{ fixtures: WeeklyFixtures; filepath: string }> {
     const fixtures = await this.generateWeeklyFixtures(eventsCount);
@@ -79,81 +73,71 @@ export class FixtureGeneratorService {
   }
 
   /**
-   * Valida fixtures generados
+   * Validate generated fixtures
    */
   validateFixtures(fixtures: WeeklyFixtures): { valid: boolean; errors: string[]; warnings: string[] } {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    // Validar cantidad de eventos
     if (fixtures.fixtures.length === 0) {
-      errors.push('No se generaron fixtures');
+      errors.push('No fixtures were generated');
       return { valid: false, errors, warnings };
     }
 
-    // Validar cada fixture
     fixtures.fixtures.forEach((fixture, index) => {
       const eventId = fixture.event.eventId;
 
-      // Verificar que sea fútbol
       if (fixture.event.sport !== 'football') {
-        errors.push(`Fixture ${index} (${eventId}): NO es fútbol (sport: ${fixture.event.sport})`);
+        errors.push(`Fixture ${index} (${eventId}): NOT football (sport: ${fixture.event.sport})`);
       }
 
-      // Verificar que tenga al menos 3 odds (idealmente 5)
       if (fixture.odds.length < 3) {
-        errors.push(`Fixture ${index} (${eventId}): tiene menos de 3 mercados de odds`);
+        errors.push(`Fixture ${index} (${eventId}): has less than 3 odds markets`);
       }
 
       if (fixture.odds.length < 5) {
-        warnings.push(`Fixture ${index} (${eventId}): tiene solo ${fixture.odds.length} odds (idealmente 5)`);
+        warnings.push(`Fixture ${index} (${eventId}): has only ${fixture.odds.length} odds (ideally 5)`);
       }
 
-      // Validar rango de odds
       fixture.odds.forEach((odd) => {
         if (odd.odds < 1.01 || odd.odds > 100) {
-          errors.push(`Odds inválido ${odd.odds} para evento ${eventId}, mercado ${odd.market}`);
+          errors.push(`Invalid odds ${odd.odds} for event ${eventId}, market ${odd.market}`);
         }
         
-        // Warning si odds muy bajos o muy altos
         if (odd.odds < 1.10) {
-          warnings.push(`Odds muy bajo (${odd.odds}) para ${eventId} - ${odd.market}/${odd.selection}`);
+          warnings.push(`Odds too low (${odd.odds}) for ${eventId} - ${odd.market}/${odd.selection}`);
         }
         if (odd.odds > 50) {
-          warnings.push(`Odds muy alto (${odd.odds}) para ${eventId} - ${odd.market}/${odd.selection}`);
+          warnings.push(`Odds too high (${odd.odds}) for ${eventId} - ${odd.market}/${odd.selection}`);
         }
       });
 
-      // Verificar que el evento ID de cada odd coincida con el evento
       fixture.odds.forEach((odd) => {
         if (odd.eventId !== eventId) {
-          errors.push(`Odd con eventId ${odd.eventId} no coincide con evento ${eventId}`);
+          errors.push(`Odd with eventId ${odd.eventId} does not match event ${eventId}`);
         }
       });
 
-      // Validar que scheduledAt es futuro
       const scheduledDate = new Date(fixture.event.scheduledAt);
       const now = new Date();
       
       if (scheduledDate < now) {
-        errors.push(`Evento ${eventId} programado en el pasado: ${fixture.event.scheduledAt}`);
+        errors.push(`Event ${eventId} scheduled in the past: ${fixture.event.scheduledAt}`);
       }
 
-      // Validar que está dentro de la semana
       const weekStart = new Date(fixtures.weekStart);
       const weekEnd = new Date(fixtures.weekEnd);
       
       if (scheduledDate < weekStart || scheduledDate > weekEnd) {
-        warnings.push(`Evento ${eventId} fuera del rango semanal`);
+        warnings.push(`Event ${eventId} outside weekly range`);
       }
     });
 
-    // Verificar UUIDs únicos
     const eventIds = fixtures.fixtures.map(f => f.event.eventId);
     const uniqueIds = new Set(eventIds);
     
     if (uniqueIds.size !== eventIds.length) {
-      errors.push(`Se encontraron eventIds duplicados`);
+      errors.push(`Duplicate eventIds found`);
     }
 
     return {
@@ -164,7 +148,7 @@ export class FixtureGeneratorService {
   }
 
   /**
-   * Obtiene resumen de fixtures por liga
+   * Get fixtures summary by league
    */
   private getLeaguesSummary(fixtures: WeeklyFixtures): Record<string, number> {
     return fixtures.fixtures.reduce((acc, fixture) => {
@@ -175,7 +159,7 @@ export class FixtureGeneratorService {
   }
 
   /**
-   * Obtiene estadísticas de odds
+   * Get odds statistics
    */
   getOddsStatistics(fixtures: WeeklyFixtures) {
     const allOdds = fixtures.fixtures.flatMap(f => f.odds.map(o => o.odds));

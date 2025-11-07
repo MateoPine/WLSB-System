@@ -3,18 +3,17 @@ import { MatchState, MatchEvent } from './matchStateService';
 import { v4 as uuidv4 } from 'uuid';
 
 /**
- * Servicio para calcular odds realistas basado en el estado del partido
- * Simula un sistema profesional de pricing de odds
+ * Service to calculate realistic odds based on match state
+ * Simulates a professional odds pricing system
  */
 export class OddsCalculatorService {
   /**
-   * Calcula odds actualizados para un partido basado en su estado
+   * Calculates updated odds for a match based on its state
    */
   calculateOdds(state: MatchState): Odds[] {
     const odds: Odds[] = [];
     const now = new Date().toISOString();
 
-    // 1. Match Winner (1X2)
     const matchWinnerOdds = this.calculateMatchWinnerOdds(state);
     odds.push(
       {
@@ -40,7 +39,6 @@ export class OddsCalculatorService {
       }
     );
 
-    // 2. Over/Under 2.5
     const overUnderOdds = this.calculateOverUnderOdds(state);
     odds.push({
       eventId: state.eventId,
@@ -50,7 +48,6 @@ export class OddsCalculatorService {
       timestamp: now,
     });
 
-    // 3. Both Teams Score
     const btsOdds = this.calculateBothTeamsScoreOdds(state);
     odds.push({
       eventId: state.eventId,
@@ -64,7 +61,7 @@ export class OddsCalculatorService {
   }
 
   /**
-   * Calcula odds de Match Winner basado en marcador y tiempo
+   * Calculates Match Winner odds based on score and time
    */
   private calculateMatchWinnerOdds(state: MatchState): {
     home: number;
@@ -75,25 +72,23 @@ export class OddsCalculatorService {
     const timeRemaining = Math.max(0, 90 - state.minute);
     const timeProgress = state.minute / 90;
 
-    // Odds base (sin marcador)
     let homeProb = 0.4;
     let drawProb = 0.3;
     let awayProb = 0.3;
 
-    // Ajustar por marcador actual
     if (scoreDiff > 0) {
-      // Home ganando
+      // Home winning
       homeProb += scoreDiff * 0.2;
       drawProb -= scoreDiff * 0.1;
       awayProb -= scoreDiff * 0.1;
     } else if (scoreDiff < 0) {
-      // Away ganando
+      // Away winning
       awayProb += Math.abs(scoreDiff) * 0.2;
       drawProb -= Math.abs(scoreDiff) * 0.1;
       homeProb -= Math.abs(scoreDiff) * 0.1;
     }
 
-    // Ajustar por tiempo transcurrido (menos tiempo = menos probable remontada)
+    // Adjust for elapsed time
     if (scoreDiff !== 0 && timeProgress > 0.7) {
       const winner = scoreDiff > 0 ? 'home' : 'away';
       if (winner === 'home') {
@@ -105,19 +100,19 @@ export class OddsCalculatorService {
       }
     }
 
-    // Ajustar por tarjetas rojas
+    // Adjust for red cards
     const redCardDiff = state.redCards.home - state.redCards.away;
     if (redCardDiff > 0) {
-      // Home con desventaja numérica
+      // Home at numerical disadvantage
       homeProb -= 0.15 * redCardDiff;
       awayProb += 0.12 * redCardDiff;
     } else if (redCardDiff < 0) {
-      // Away con desventaja numérica
+      // Away at numerical disadvantage
       awayProb -= 0.15 * Math.abs(redCardDiff);
       homeProb += 0.12 * Math.abs(redCardDiff);
     }
 
-    // Ajustar por momentum
+    // Adjust for momentum
     if (state.momentum === 'home') {
       homeProb += 0.05;
       awayProb -= 0.03;
@@ -126,14 +121,12 @@ export class OddsCalculatorService {
       homeProb -= 0.03;
     }
 
-    // Normalizar para que sumen ~100% (+ margen de la casa 5%)
     const total = homeProb + drawProb + awayProb;
     homeProb = homeProb / total;
     drawProb = drawProb / total;
     awayProb = awayProb / total;
 
-    // Convertir probabilidades a odds (con margen)
-    const margin = 1.05; // 5% margen de la casa
+  const margin = 1.05;
     const homeOdds = this.roundOdds((1 / homeProb) * margin);
     const drawOdds = this.roundOdds((1 / drawProb) * margin);
     const awayOdds = this.roundOdds((1 / awayProb) * margin);
@@ -146,7 +139,7 @@ export class OddsCalculatorService {
   }
 
   /**
-   * Calcula odds de Over/Under 2.5 goles
+   * Calculates Over/Under 2.5 odds
    */
   private calculateOverUnderOdds(state: MatchState): {
     likelyOutcome: 'over_2.5' | 'under_2.5';
@@ -156,32 +149,26 @@ export class OddsCalculatorService {
     const timeProgress = state.minute / 90;
     const timeRemaining = 90 - state.minute;
 
-    // Proyectar goles finales
     const goalsPerMinute = totalGoals / Math.max(state.minute, 1);
     const projectedFinalGoals = goalsPerMinute * 90;
 
-    // Probabilidad de over 2.5
+  // Probability of over 2.5 goals
     let overProb = 0.5;
 
-    // Si ya hay 3+ goles, over es casi seguro
     if (totalGoals >= 3) {
       overProb = 0.95;
     } else if (totalGoals === 2) {
-      // Con 2 goles, depende del tiempo restante
       overProb = 0.5 + (timeRemaining / 90) * 0.3;
     } else if (totalGoals === 1) {
       overProb = 0.4 + (timeRemaining / 90) * 0.2;
     } else {
-      // Sin goles
       overProb = 0.3 + (timeRemaining / 90) * 0.2;
     }
 
-    // Ajustar por proyección
     if (projectedFinalGoals > 2.5) {
       overProb += 0.1;
     }
 
-    // Determinar outcome más probable
     const likelyOutcome = overProb > 0.5 ? 'over_2.5' : 'under_2.5';
     const prob = overProb > 0.5 ? overProb : (1 - overProb);
 
@@ -191,7 +178,7 @@ export class OddsCalculatorService {
   }
 
   /**
-   * Calcula odds de Both Teams to Score
+   * Calculates Both Teams To Score odds
    */
   private calculateBothTeamsScoreOdds(state: MatchState): {
     likelyOutcome: 'yes' | 'no';
@@ -201,22 +188,16 @@ export class OddsCalculatorService {
     const awayScored = state.score.away > 0;
     const timeProgress = state.minute / 90;
 
-    let yesProb = 0.5;
+  let yesProb = 0.5;
 
-    // Si ambos ya marcaron
     if (homeScored && awayScored) {
       yesProb = 0.95;
-    }
-    // Si uno marcó
-    else if (homeScored || awayScored) {
+    } else if (homeScored || awayScored) {
       yesProb = 0.4 + (90 - state.minute) / 90 * 0.4;
-    }
-    // Si ninguno marcó
-    else {
+    } else {
       yesProb = 0.5 - timeProgress * 0.2;
     }
 
-    // Ajustar por tarjetas rojas (más difícil marcar)
     if (state.redCards.home > 0 && !homeScored) {
       yesProb -= 0.15;
     }
@@ -233,44 +214,44 @@ export class OddsCalculatorService {
   }
 
   /**
-   * Redondea odds a valores realistas
+   * Rounds odds to realistic increments
    */
   private roundOdds(odds: number): number {
-    // Límites
+    // Limits
     odds = Math.max(1.01, Math.min(100, odds));
 
-    // Redondear a 2 decimales
+    // Round to 2 decimals first
     odds = Math.round(odds * 100) / 100;
 
-    // Ajustar a valores "bonitos" de casas de apuestas
+    // Then snap to common market increments
     if (odds < 2) {
-      odds = Math.round(odds * 20) / 20; // 0.05 steps
+      odds = Math.round(odds * 20) / 20;
     } else if (odds < 5) {
-      odds = Math.round(odds * 10) / 10; // 0.1 steps
+      odds = Math.round(odds * 10) / 10;
     } else {
-      odds = Math.round(odds * 2) / 2; // 0.5 steps
+      odds = Math.round(odds * 2) / 2;
     }
 
     return odds;
   }
 
   /**
-   * Calcula el impacto de un evento reciente en los odds
+   * Calculates the impact of a recent match event on odds
    */
   getEventImpact(event: MatchEvent): {
     description: string;
     oddsImpact: 'high' | 'medium' | 'low';
   } {
     const impacts = {
-      goal: { description: '⚽ GOL marcado', oddsImpact: 'high' as const },
-      red_card: { description: '🟥 Tarjeta roja', oddsImpact: 'high' as const },
-      penalty: { description: '🎯 Penalty otorgado', oddsImpact: 'medium' as const },
-      yellow_card: { description: '🟨 Tarjeta amarilla', oddsImpact: 'low' as const },
-      substitution: { description: '↔️ Cambio', oddsImpact: 'low' as const },
-      injury: { description: '🚑 Lesión', oddsImpact: 'medium' as const },
+      goal: { description: '⚽ Goal scored', oddsImpact: 'high' as const },
+      red_card: { description: '🟥 Red card', oddsImpact: 'high' as const },
+      penalty: { description: '🎯 Penalty awarded', oddsImpact: 'medium' as const },
+      yellow_card: { description: '🟨 Yellow card', oddsImpact: 'low' as const },
+      substitution: { description: '↔️ Substitution', oddsImpact: 'low' as const },
+      injury: { description: '🚑 Injury', oddsImpact: 'medium' as const },
     };
 
-    return impacts[event.type] || { description: 'Evento', oddsImpact: 'low' };
+    return impacts[event.type] || { description: 'Event', oddsImpact: 'low' };
   }
 }
 
