@@ -50,6 +50,16 @@ class OutboxRepository {
       }
     );
   }
+  
+  async findPendingByAggregateId(aggregateId: string): Promise<Outbox[]> {
+    return await Outbox.findAll({
+      where: { 
+        aggregate_id: aggregateId,
+        published_at: null 
+      },
+      order: [['created_at', 'ASC']]
+    });
+  }
 }
 
 export default new OutboxRepository();

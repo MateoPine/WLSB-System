@@ -301,6 +301,7 @@ services:
     ports:
       - "3003:3003"
     volumes:
+      - ./lso-adapter/keys:/app/keys
       - lso_adapter_output:/app/output
       - lso_adapter_generated:/app/generated
     depends_on:
@@ -350,6 +351,7 @@ services:
       # Deduplication TTL (seconds)
       DEDUP_TTL: 86400
     volumes:
+      - ./lso-adapter/keys:/app/keys
       - lso_adapter_output:/app/output
       - lso_adapter_generated:/app/generated
     depends_on:

@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "WLSB - We Love Sports Betting API",
-    "_postman_id": "wlsb-api-collection-v1",
-    "description": "Complete API collection for WLSB (We Love Sports Betting) system.\n\n## Services:\n- Web API: Public REST endpoints\n- Core: Internal business logic endpoints\n- Notification: Health checks\n\n## Authentication:\n- Bettor: OAuth2/OIDC (external provider)\n- Fiscal/Admin: JWT (internal)\n\n## Dev 3 - Obligatorio 315078-289379-283558",
+    "name": "WLSB - We Love Sports Betting API v2",
+    "_postman_id": "wlsb-api-collection-v2",
+    "description": "Complete API collection for WLSB (We Love Sports Betting) system - Sprint 2 Enhanced.\n\n## Services:\n- Web API: Public REST endpoints\n- Core: Internal business logic endpoints\n- LSO Generator: AI-powered fixture generation (Gemini)\n- LSO Adapter: JWS-signed event/odds publishing\n- Notification: Health checks and Slack integration\n\n## Authentication:\n- Bettor: OAuth2/OIDC (external provider)\n- Fiscal/Admin: JWT (internal)\n- LSO: JWS signatures (RS256)\n\n## New in v2 (Sprint 2):\n- ✅ LSO Generator endpoints\n- ✅ LSO Adapter JWKS and JWS verification\n- ✅ Mock Payment token generation\n- ✅ Notification service endpoints\n- ✅ Enhanced automated tests\n- 🚧 SSE endpoints (TODO Sprint 3 - Dev 2 pending)\n\n## Dev 3 - Obligatorio 315078-289379-283558",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -19,6 +19,21 @@
     {
       "key": "baseUrl",
       "value": "http://localhost",
+      "type": "string"
+    },
+    {
+      "key": "lsoGeneratorUrl",
+      "value": "http://localhost:3002",
+      "type": "string"
+    },
+    {
+      "key": "lsoAdapterUrl",
+      "value": "http://localhost:3003",
+      "type": "string"
+    },
+    {
+      "key": "notificationUrl",
+      "value": "http://localhost:3001",
       "type": "string"
     },
     {
@@ -39,6 +54,16 @@
     {
       "key": "email",
       "value": "test@example.com",
+      "type": "string"
+    },
+    {
+      "key": "paymentToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "eventId",
+      "value": "",
       "type": "string"
     }
   ],
@@ -123,6 +148,368 @@
               "path": ["api", "v1", "auth", "fiscal", "login"]
             },
             "description": "Internal authentication for fiscal/admin users.\n\n**Roles:**\n- `fiscal`: Can set event results and configure filters\n- `admin`: Full access including weekly reports\n\n**Response:**\n```json\n{\n  \"token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\",\n  \"userId\": \"fiscal_001\",\n  \"role\": \"fiscal\",\n  \"expiresIn\": 86400\n}\n```"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "LSO Generator (Dev 1)",
+      "item": [
+        {
+          "name": "Health Check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Service is healthy', () => {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response.status).to.equal('healthy');",
+                  "    pm.expect(response.service).to.equal('lso-generator');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{lsoGeneratorUrl}}/api/v1/health",
+              "host": ["{{lsoGeneratorUrl}}"],
+              "path": ["api", "v1", "health"]
+            },
+            "description": "LSO Generator health check.\n\n**Checks:**\n- Gemini AI API connectivity\n- LSO Adapter connectivity\n- Scheduled job status\n\n**Response:**\n```json\n{\n  \"status\": \"healthy\",\n  \"service\": \"lso-generator\",\n  \"timestamp\": \"2025-10-31T12:00:00Z\",\n  \"checks\": {\n    \"geminiApi\": { \"status\": \"up\" },\n    \"lsoAdapter\": { \"status\": \"up\" },\n    \"scheduledJob\": {\n      \"nextRun\": \"2025-11-01T00:00:00Z\",\n      \"lastRun\": \"2025-10-31T00:00:15Z\",\n      \"lastResult\": \"success\"\n    }\n  }\n}\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "Generate Weekly Fixtures",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Fixtures generated successfully', () => {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response.success).to.be.true;",
+                  "    pm.expect(response.eventsGenerated).to.be.a('number');",
+                  "    pm.expect(response.eventsGenerated).to.be.greaterThan(0);",
+                  "    pm.expect(response.events).to.be.an('array');",
+                  "});",
+                  "",
+                  "pm.test('Events have required properties', () => {",
+                  "    const response = pm.response.json();",
+                  "    if (response.events && response.events.length > 0) {",
+                  "        const event = response.events[0];",
+                  "        pm.expect(event).to.have.property('eventId');",
+                  "        pm.expect(event).to.have.property('homeTeam');",
+                  "        pm.expect(event).to.have.property('awayTeam');",
+                  "        pm.expect(event).to.have.property('league');",
+                  "        pm.expect(event).to.have.property('startTime');",
+                  "        ",
+                  "        // Save first eventId for later tests",
+                  "        pm.environment.set('eventId', event.eventId);",
+                  "    }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 20,\n  \"startDate\": \"2025-11-01\"\n}"
+            },
+            "url": {
+              "raw": "{{lsoGeneratorUrl}}/api/v1/generate",
+              "host": ["{{lsoGeneratorUrl}}"],
+              "path": ["api", "v1", "generate"]
+            },
+            "description": "Manually trigger weekly fixture generation (REQ1 - Dev 1).\n\n**Process:**\n1. Calls Gemini AI API with prompt\n2. Generates 20 football events with:\n   - Realistic teams and leagues\n   - Start times (next 7 days)\n   - Initial odds (home, draw, away)\n3. Sends events to LSO Adapter\n4. Adapter signs with JWS and publishes to RabbitMQ\n\n**Parameters:**\n- `count`: Number of events to generate (default: 20)\n- `startDate`: Start date for fixtures (ISO format)\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"eventsGenerated\": 20,\n  \"events\": [\n    {\n      \"eventId\": \"evt_12345\",\n      \"homeTeam\": \"Real Madrid\",\n      \"awayTeam\": \"Barcelona\",\n      \"league\": \"La Liga\",\n      \"startTime\": \"2025-11-02T20:00:00Z\",\n      \"status\": \"upcoming\"\n    }\n  ],\n  \"publishedToAdapter\": true\n}\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Last Generated Fixtures",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response is array', () => {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response).to.be.an('array');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{lsoGeneratorUrl}}/api/v1/fixtures/latest",
+              "host": ["{{lsoGeneratorUrl}}"],
+              "path": ["api", "v1", "fixtures", "latest"]
+            },
+            "description": "Get last generated fixtures from LSO Generator.\n\n**Response:**\n```json\n[\n  {\n    \"eventId\": \"evt_12345\",\n    \"homeTeam\": \"Liverpool\",\n    \"awayTeam\": \"Manchester City\",\n    \"league\": \"Premier League\",\n    \"startTime\": \"2025-11-03T15:00:00Z\",\n    \"generatedAt\": \"2025-10-31T00:00:15Z\"\n  }\n]\n```"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "LSO Adapter (Dev 1)",
+      "item": [
+        {
+          "name": "Health Check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Service is healthy', () => {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response.status).to.equal('healthy');",
+                  "    pm.expect(response.service).to.equal('lso-adapter');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{lsoAdapterUrl}}/api/v1/health",
+              "host": ["{{lsoAdapterUrl}}"],
+              "path": ["api", "v1", "health"]
+            },
+            "description": "LSO Adapter health check.\n\n**Checks:**\n- RabbitMQ connection\n- JWS signing keys loaded\n- JWKS endpoint operational\n\n**Response:**\n```json\n{\n  \"status\": \"healthy\",\n  \"service\": \"lso-adapter\",\n  \"timestamp\": \"2025-10-31T12:00:00Z\",\n  \"checks\": {\n    \"rabbitmq\": { \"status\": \"up\" },\n    \"jwsKeys\": {\n      \"status\": \"loaded\",\n      \"algorithm\": \"RS256\",\n      \"kid\": \"lso-adapter-2025\"\n    }\n  }\n}\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "Get JWKS (Public Keys)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('JWKS contains keys', () => {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response).to.have.property('keys');",
+                  "    pm.expect(response.keys).to.be.an('array');",
+                  "    pm.expect(response.keys.length).to.be.greaterThan(0);",
+                  "});",
+                  "",
+                  "pm.test('Key has required JWK properties', () => {",
+                  "    const response = pm.response.json();",
+                  "    const key = response.keys[0];",
+                  "    pm.expect(key).to.have.property('kty', 'RSA');",
+                  "    pm.expect(key).to.have.property('use', 'sig');",
+                  "    pm.expect(key).to.have.property('alg', 'RS256');",
+                  "    pm.expect(key).to.have.property('kid');",
+                  "    pm.expect(key).to.have.property('n'); // RSA modulus",
+                  "    pm.expect(key).to.have.property('e'); // RSA exponent",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{lsoAdapterUrl}}/.well-known/jwks.json",
+              "host": ["{{lsoAdapterUrl}}"],
+              "path": [".well-known", "jwks.json"]
+            },
+            "description": "Get JSON Web Key Set for JWS verification (REQ3 - Dev 1).\n\n**Usage:**\nCore service fetches this endpoint to verify JWS signatures on LSO messages.\n\n**Cache:**\n- Core caches JWKS for 1 hour (TTL 3600s)\n- Reduces latency on message verification\n\n**Response:**\n```json\n{\n  \"keys\": [\n    {\n      \"kty\": \"RSA\",\n      \"use\": \"sig\",\n      \"alg\": \"RS256\",\n      \"kid\": \"lso-adapter-2025\",\n      \"n\": \"xGOr-H0A-6_fqw...\",\n      \"e\": \"AQAB\"\n    }\n  ]\n}\n```\n\n**JWS Verification Flow:**\n1. LSO Adapter signs messages with private RSA key\n2. Core fetches public key from this endpoint\n3. Core verifies signature using Jose library\n4. If valid, message is processed\n5. Invalid signatures are rejected"
+          },
+          "response": []
+        },
+        {
+          "name": "Publish Event (Internal)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 202', () => {",
+                  "    pm.response.to.have.status(202);",
+                  "});",
+                  "",
+                  "pm.test('Event published to queue', () => {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response.success).to.be.true;",
+                  "    pm.expect(response.published).to.be.true;",
+                  "    pm.expect(response.queue).to.equal('lso.incoming.queue');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"evt_test_12345\",\n  \"homeTeam\": \"Test FC\",\n  \"awayTeam\": \"Mock United\",\n  \"league\": \"Test League\",\n  \"startTime\": \"2025-11-05T18:00:00Z\",\n  \"odds\": {\n    \"home\": 2.10,\n    \"draw\": 3.30,\n    \"away\": 3.50\n  }\n}"
+            },
+            "url": {
+              "raw": "{{lsoAdapterUrl}}/api/v1/events/publish",
+              "host": ["{{lsoAdapterUrl}}"],
+              "path": ["api", "v1", "events", "publish"]
+            },
+            "description": "Manually publish event to RabbitMQ (for testing).\n\n**Process:**\n1. Receives event data\n2. Signs entire payload with JWS (RS256)\n3. Publishes to `lso.incoming.queue` with priority 5\n4. Core worker consumes and verifies signature\n\n**JWS Format:**\n```\neyJhbGciOiJSUzI1NiIsImtpZCI6Imxzby1hZGFwdGVyLTIwMjUifQ.eyJldmVudElkIjoiZXZ0XzEyMzQ1IiwiaG9tZVRlYW0iOiJSZWFsIE1hZHJpZCIsImF3YXlUZWFtIjoiQmFyY2Vsb25hIiwibGVhZ3VlIjoiTGEgTGlnYSIsInN0YXJ0VGltZSI6IjIwMjUtMTEtMDJUMjA6MDA6MDBaIiwib2RkcyI6eyJob21lIjoyLjEsImRyYXciOjMuNCwiYXdheSI6My44fSwiaWF0IjoxNzMwMzc2MDAwLCJleHAiOjE3MzAzNzk2MDAsImp0aSI6InV1aWQtMTIzNDUifQ.signature...\n```\n\n**Payload after verification:**\n```json\n{\n  \"eventId\": \"evt_12345\",\n  \"homeTeam\": \"Real Madrid\",\n  \"awayTeam\": \"Barcelona\",\n  \"league\": \"La Liga\",\n  \"startTime\": \"2025-11-02T20:00:00Z\",\n  \"odds\": { \"home\": 2.1, \"draw\": 3.4, \"away\": 3.8 },\n  \"iat\": 1730376000,\n  \"exp\": 1730379600,\n  \"jti\": \"uuid-12345\"\n}\n```\n\n**Security:**\n- Anti-replay protection via `jti` (UUID stored in Redis)\n- Expiration time (`exp`) - max 1 hour\n- Signature verification prevents tampering"
+          },
+          "response": []
+        },
+        {
+          "name": "Publish Odds Update (Internal)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 202', () => {",
+                  "    pm.response.to.have.status(202);",
+                  "});",
+                  "",
+                  "pm.test('Odds update published', () => {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response.success).to.be.true;",
+                  "    pm.expect(response.published).to.be.true;",
+                  "    pm.expect(response.priority).to.equal(10);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"odds\": {\n    \"home\": 1.95,\n    \"draw\": 3.60,\n    \"away\": 4.20\n  }\n}"
+            },
+            "url": {
+              "raw": "{{lsoAdapterUrl}}/api/v1/odds/publish",
+              "host": ["{{lsoAdapterUrl}}"],
+              "path": ["api", "v1", "odds", "publish"]
+            },
+            "description": "Manually publish odds update to RabbitMQ.\n\n**Process:**\n1. Receives odds update\n2. Signs with JWS (RS256)\n3. Publishes with **priority 10** (higher than events)\n4. Core processes with distributed lock to prevent race conditions\n\n**Priority Queue:**\n- Events: priority 5\n- Odds updates: priority 10 (processed first)\n\n**Distributed Lock:**\nCore uses Redis-based lock when updating odds:\n```typescript\nconst lock = await distributedLockService.acquireLock(\n  `odds-update:${eventId}`,\n  5000 // 5s TTL\n);\ntry {\n  // Update odds in transaction\n  await Event.update({ odds }, { where: { eventId } });\n} finally {\n  await lock.release();\n}\n```"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Payment (Dev 2 Mock)",
+      "item": [
+        {
+          "name": "Generate Mock Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Token generated successfully', () => {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response.success).to.be.true;",
+                  "    pm.expect(response.token).to.exist;",
+                  "    pm.expect(response.token).to.match(/^tok_test_/);",
+                  "    ",
+                  "    // Save token for Load Wallet test",
+                  "    pm.environment.set('paymentToken', response.token);",
+                  "    console.log('✅ Payment token saved:', response.token);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4242424242424242\",\n  \"cvv\": \"123\",\n  \"expMonth\": \"12\",\n  \"expYear\": \"2025\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/dev/payment/mock-token",
+              "host": ["{{baseUrl}}"],
+              "path": ["dev", "payment", "mock-token"]
+            },
+            "description": "Generate mock payment token for testing (REQ2 - Dev 2 Mock).\n\n**Note:** Real Stripe adapter NOT implemented by Dev 2.\nThis mock adapter simulates token generation for testing purposes.\n\n**Mock Behavior:**\n- Accepts any card number (no validation)\n- Generates token with format: `tok_test_{timestamp}`\n- Stored in memory (not persistent)\n\n**Real Stripe would:**\n```javascript\nconst stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);\nconst token = await stripe.tokens.create({\n  card: {\n    number: '4242424242424242',\n    exp_month: 12,\n    exp_year: 2025,\n    cvc: '123'\n  }\n});\n// token.id = 'tok_1A2B3C...'\n```\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"token\": \"tok_test_1730376123456\",\n  \"cardLast4\": \"4242\",\n  \"cardBrand\": \"visa\"\n}\n```"
           },
           "response": []
         }
@@ -327,7 +714,7 @@
           "response": []
         },
         {
-          "name": "SSE Stream (Odds Updates)",
+          "name": "SSE Stream (Odds Updates) [TODO Sprint 3]",
           "request": {
             "method": "GET",
             "header": [
@@ -341,7 +728,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "events", "stream"]
             },
-            "description": "Server-Sent Events stream for real-time odds updates (REQ13).\n\n**Usage with curl:**\n```bash\ncurl -N -H \"Authorization: Bearer $TOKEN\" http://localhost/api/v1/events/stream\n```\n\n**Event format:**\n```\nevent: odds-update\ndata: {\"eventId\":\"evt_123\",\"odds\":{\"home\":2.05,\"draw\":3.50,\"away\":3.85}}\n\n: heartbeat\n```\n\n**Note:** Postman doesn't support SSE well. Use curl or EventSource in browser."
+            "description": "⚠️ **NOT IMPLEMENTED - Dev 2 Pending (Sprint 3)**\n\nServer-Sent Events stream for real-time odds updates (REQ13).\n\n**Expected Implementation:**\n```typescript\n// web-api/src/routes/events.ts\nrouter.get('/stream', authenticate, async (req, res) => {\n  res.setHeader('Content-Type', 'text/event-stream');\n  res.setHeader('Cache-Control', 'no-cache');\n  res.setHeader('Connection', 'keep-alive');\n\n  const clientId = uuidv4();\n  sseClients.set(clientId, res);\n\n  // Heartbeat every 30s\n  const heartbeat = setInterval(() => {\n    res.write(': heartbeat\\n\\n');\n  }, 30000);\n\n  req.on('close', () => {\n    clearInterval(heartbeat);\n    sseClients.delete(clientId);\n  });\n});\n\n// RabbitMQ consumer broadcasts to all SSE clients\nrabbitMQChannel.consume('odds.updates.queue', (msg) => {\n  const update = JSON.parse(msg.content.toString());\n  sseClients.forEach((client) => {\n    client.write(`event: odds-update\\n`);\n    client.write(`data: ${JSON.stringify(update)}\\n\\n`);\n  });\n});\n```\n\n**Workaround for Testing:**\nUse polling with GET /api/v1/events endpoint every 5 seconds.\n\n**Usage with curl (when implemented):**\n```bash\ncurl -N -H \"Authorization: Bearer $TOKEN\" http://localhost/api/v1/events/stream\n```\n\n**Expected Event format:**\n```\nevent: odds-update\ndata: {\"eventId\":\"evt_123\",\"odds\":{\"home\":2.05,\"draw\":3.50,\"away\":3.85}}\n\n: heartbeat\n\nevent: result-set\ndata: {\"eventId\":\"evt_456\",\"status\":\"finished\",\"result\":\"2-1\"}\n```\n\n**Note:** Postman doesn't support SSE well. Use curl, EventSource API in browser, or automated polling for E2E tests."
           },
           "response": []
         }
@@ -466,6 +853,101 @@
       ]
     },
     {
+      "name": "Notification Service",
+      "item": [
+        {
+          "name": "Health Check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Service is healthy', () => {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response.status).to.equal('healthy');",
+                  "});",
+                  "",
+                  "pm.test('RabbitMQ is connected', () => {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response.checks.rabbitmq.status).to.equal('up');",
+                  "    pm.expect(response.checks.rabbitmq.details.connected).to.be.true;",
+                  "});",
+                  "",
+                  "pm.test('Slack adapter is healthy', () => {",
+                  "    const response = pm.response.json();",
+                  "    const slackAdapter = response.checks.adapters.find(a => a.adapter === 'SlackAdapter');",
+                  "    pm.expect(slackAdapter).to.exist;",
+                  "    pm.expect(slackAdapter.healthy).to.be.true;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{notificationUrl}}/api/v1/health",
+              "host": ["{{notificationUrl}}"],
+              "path": ["api", "v1", "health"]
+            },
+            "description": "Notification Service health check.\n\n**Checks:**\n- RabbitMQ connection\n- Slack API connectivity\n- Email adapter (future)\n\n**Response:**\n```json\n{\n  \"status\": \"healthy\",\n  \"timestamp\": \"2025-10-31T12:00:00Z\",\n  \"checks\": {\n    \"rabbitmq\": {\n      \"status\": \"up\",\n      \"details\": {\n        \"connected\": true,\n        \"queue\": \"notifications.queue\"\n      }\n    },\n    \"adapters\": [\n      {\n        \"adapter\": \"SlackAdapter\",\n        \"healthy\": true,\n        \"details\": {\n          \"webhookConfigured\": true,\n          \"channel\": \"#wlsb-notifications\"\n        }\n      },\n      {\n        \"adapter\": \"EmailAdapter\",\n        \"healthy\": false,\n        \"details\": {\n          \"reason\": \"Not configured\"\n        }\n      }\n    ]\n  }\n}\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "Test Notification (Manual)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 or 202', () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 202]);",
+                  "});",
+                  "",
+                  "pm.test('Notification queued', () => {",
+                  "    const response = pm.response.json();",
+                  "    pm.expect(response.success).to.be.true;",
+                  "    pm.expect(response.message).to.include('queued');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"result.set\",\n  \"data\": {\n    \"eventId\": \"evt_test_123\",\n    \"homeTeam\": \"Test FC\",\n    \"awayTeam\": \"Mock United\",\n    \"result\": \"2-1\",\n    \"betsReceived\": 150,\n    \"betsWon\": 45,\n    \"totalStaked\": 12500.00,\n    \"totalPaid\": 9800.00,\n    \"profit\": 2700.00,\n    \"profitMargin\": 21.6\n  }\n}"
+            },
+            "url": {
+              "raw": "{{notificationUrl}}/api/v1/notify/test",
+              "host": ["{{notificationUrl}}"],
+              "path": ["api", "v1", "notify", "test"]
+            },
+            "description": "Manually trigger notification (for testing).\n\n**Notification Types:**\n\n1. **result.set** (REQ9 - Event finished):\n```json\n{\n  \"type\": \"result.set\",\n  \"data\": {\n    \"eventId\": \"evt_123\",\n    \"homeTeam\": \"Real Madrid\",\n    \"awayTeam\": \"Barcelona\",\n    \"result\": \"2-1\",\n    \"betsReceived\": 1523,\n    \"betsWon\": 412,\n    \"totalStaked\": 45600.00,\n    \"totalPaid\": 38200.00,\n    \"profit\": 7400.00,\n    \"profitMargin\": 16.23\n  }\n}\n```\n\n2. **weekly.report** (REQ11 - Weekly summary):\n```json\n{\n  \"type\": \"weekly.report\",\n  \"data\": {\n    \"weekStart\": \"2025-10-24\",\n    \"weekEnd\": \"2025-10-31\",\n    \"totalEvents\": 87,\n    \"finishedEvents\": 65,\n    \"totalBets\": 12455,\n    \"totalStaked\": 456700.00,\n    \"profit\": 67500.00,\n    \"profitMargin\": 14.78\n  }\n}\n```\n\n**Slack Message Example:**\n```\n🏆 Event Result Set - evt_123\n\nReal Madrid 2 - 1 Barcelona\n\n📊 Statistics:\n• Bets Received: 1,523\n• Winning Bets: 412 (27.0%)\n• Total Staked: $45,600.00\n• Total Paid: $38,200.00\n• House Profit: $7,400.00 💰\n• Profit Margin: 16.23%\n```\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"message\": \"Notification queued for processing\",\n  \"notificationId\": \"notif_12345\"\n}\n```"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
       "name": "Health Checks",
       "item": [
         {
@@ -482,25 +964,6 @@
               "path": ["api", "v1", "health"]
             },
             "description": "Web API health check.\n\n**Checks:**\n- Redis connection\n- Core service connectivity\n- RabbitMQ connection"
-          },
-          "response": []
-        },
-        {
-          "name": "Notification Service Health",
-          "request": {
-            "auth": {
-              "type": "noauth"
-            },
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "http://localhost:3001/api/v1/health",
-              "protocol": "http",
-              "host": ["localhost"],
-              "port": "3001",
-              "path": ["api", "v1", "health"]
-            },
-            "description": "Notification Service health check.\n\n**Checks:**\n- RabbitMQ connection\n- Slack API connectivity\n\n**Response:**\n```json\n{\n  \"status\": \"healthy\",\n  \"timestamp\": \"2025-10-31T12:00:00Z\",\n  \"checks\": {\n    \"rabbitmq\": {\n      \"status\": \"up\",\n      \"details\": {\n        \"connected\": true,\n        \"queue\": \"notifications.queue\"\n      }\n    },\n    \"adapters\": [\n      {\n        \"adapter\": \"SlackAdapter\",\n        \"healthy\": true\n      }\n    ]\n  }\n}\n```"
           },
           "response": []
         }
