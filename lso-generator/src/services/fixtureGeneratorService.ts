@@ -30,7 +30,6 @@ export class FixtureGeneratorService {
     console.log(`📊 Matches generated: ${fixtures.fixtures.length}`);
     console.log(`📅 Week: ${new Date(fixtures.weekStart).toLocaleDateString()} - ${new Date(fixtures.weekEnd).toLocaleDateString()}`);
 
-    // Show summary by league
     const leagueCounts = this.getLeaguesSummary(fixtures);
     console.log('\n🏆 League distribution:');
     Object.entries(leagueCounts).forEach(([league, count]) => {

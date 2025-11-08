@@ -1,23 +1,26 @@
 import validationService from './validationService';
 import deduplicationService from './deduplicationService';
 import mappingService from './mappingService';
-import { PipelineResult, OddsUpdate, WeeklyFixtures, Fixture } from '../types';
+import { PipelineResult } from '../types/PipelineResult';
+import { OddsUpdate } from '../types/OddsUpdate';
+import { WeeklyFixtures } from '../types/WeeklyFixtures';
+import { Fixture } from '../types/Fixture';
 
 /**
- * Pipeline completo para procesar fixtures O odds updates
- * Etapas: Validate → Deduplicate → Map
+ * Full pipeline to process fixtures or odds updates
+ * Stages: Validate → Deduplicate → Map
  */
 export class PipelineService {
   /**
-   * Ejecuta el pipeline completo
+   * Executes the full pipeline
    */
   async process(data: unknown): Promise<PipelineResult> {
-    console.log('\n🔄 Iniciando pipeline...');
+    console.log('\n🔄 Starting pipeline...');
     const errors: string[] = [];
     const warnings: string[] = [];
 
     // ===== ETAPA 1: VALIDATE =====
-    console.log('1️⃣  Validando estructura...');
+  console.log('1️⃣  Validating structure...');
     const validation = validationService.validate(data);
 
     if (!validation.valid || !validation.input) {
@@ -36,42 +39,39 @@ export class PipelineService {
       };
     }
 
-    console.log(`   ✅ Tipo detectado: ${validation.type}`);
+  console.log(`   ✅ Detected type: ${validation.type}`);
 
     let fixtures: Fixture[] = [];
 
-    // Manejar según tipo
     if (validation.type === 'fixtures') {
       const weeklyFixtures = validation.input as WeeklyFixtures;
       fixtures = weeklyFixtures.fixtures;
-      console.log(`   ✅ ${fixtures.length} fixtures válidos`);
+      console.log(`   ✅ ${fixtures.length} valid fixtures`);
     } else if (validation.type === 'odds_update') {
       const oddsUpdate = validation.input as OddsUpdate;
-      console.log(`   ✅ ${oddsUpdate.odds.length} odds updates válidos`);
-      console.log(`   📊 Update #${oddsUpdate.updateNumber} (${oddsUpdate.liveMatchesCount} partidos live)`);
+      console.log(`   ✅ ${oddsUpdate.odds.length} valid odds updates`);
+      console.log(`   📊 Update #${oddsUpdate.updateNumber} (${oddsUpdate.liveMatchesCount} live matches)`);
       
-      // Para odds updates, crear fixtures "vacíos" solo con odds
       fixtures = this.createFixturesFromOddsUpdate(oddsUpdate);
     }
 
     const totalInput = fixtures.length;
 
-    // ===== ETAPA 2: DEDUPLICATE (solo para fixtures completos) =====
+    // ===== STAGE 2: DEDUPLICATE (only for full fixtures) =====
     let deduplication;
     
     if (validation.type === 'fixtures') {
-      console.log('2️⃣  Deduplicando eventos...');
+      console.log('2️⃣  Deduplicating events...');
       deduplication = await deduplicationService.deduplicate(fixtures);
-      console.log(`   ✅ ${deduplication.stats.unique} únicos, ${deduplication.stats.duplicates} duplicados`);
+      console.log(`   ✅ ${deduplication.stats.unique} unique, ${deduplication.stats.duplicates} duplicates`);
       
       if (deduplication.stats.duplicates > 0) {
-        warnings.push(`${deduplication.stats.duplicates} eventos duplicados fueron filtrados`);
+        warnings.push(`${deduplication.stats.duplicates} duplicate events were filtered`);
       }
       
       fixtures = deduplication.unique;
     } else {
-      // Odds updates no se deduplican (siempre son nuevos)
-      console.log('2️⃣  Saltando deduplicación (odds update siempre nuevos)');
+      console.log('2️⃣  Skipping deduplication (odds updates are always new)');
       deduplication = {
         unique: fixtures,
         duplicates: [],
@@ -80,7 +80,7 @@ export class PipelineService {
     }
 
     if (fixtures.length === 0) {
-      warnings.push('No hay datos nuevos para procesar');
+      warnings.push('No new data to process');
       return {
         valid: true,
         events: [],
@@ -97,13 +97,13 @@ export class PipelineService {
     }
 
     // ===== ETAPA 3: MAP =====
-    console.log('3️⃣  Mapeando a formato interno...');
+    // ===== STAGE 3: MAP =====
+    console.log('3️⃣  Mapping to internal format...');
     const mapped = mappingService.map(fixtures);
 
-    console.log(`   ✅ ${mapped.events.length} eventos mapeados`);
-    console.log(`   ✅ ${mapped.odds.length} odds mapeados`);
+    console.log(`   ✅ ${mapped.events.length} events mapped`);
+    console.log(`   ✅ ${mapped.odds.length} odds mapped`);
 
-    // Estadísticas finales
     const stats = {
       totalInput,
       duplicatesRemoved: deduplication.stats.duplicates,
@@ -111,11 +111,11 @@ export class PipelineService {
       totalOdds: mapped.odds.length,
     };
 
-    console.log('\n✨ Pipeline completado');
-    console.log(`   Total input: ${stats.totalInput}`);
-    console.log(`   Duplicados removidos: ${stats.duplicatesRemoved}`);
-    console.log(`   Eventos válidos: ${stats.validEvents}`);
-    console.log(`   Total odds: ${stats.totalOdds}`);
+  console.log('\n✨ Pipeline completed');
+  console.log(`   Total input: ${stats.totalInput}`);
+  console.log(`   Duplicates removed: ${stats.duplicatesRemoved}`);
+  console.log(`   Valid events: ${stats.validEvents}`);
+  console.log(`   Total odds: ${stats.totalOdds}`);
 
     return {
       valid: true,
@@ -128,11 +128,11 @@ export class PipelineService {
   }
 
   /**
-   * Convierte odds update en fixtures "dummy" solo para procesamiento
-   * Los eventos son marcadores para agrupar odds, el Core ya tiene los eventos reales
+   * Converts an odds update into "dummy" fixtures for processing
+   * Events are placeholders to group odds; the Core already has the real events
    */
   private createFixturesFromOddsUpdate(update: OddsUpdate): Fixture[] {
-    // Agrupar odds por eventId
+
     const oddsMap = new Map<string, any[]>();
     
     update.odds.forEach((odd) => {
@@ -142,7 +142,6 @@ export class PipelineService {
       oddsMap.get(odd.eventId)!.push(odd);
     });
 
-    // Crear fixtures "dummy" (sin eventos reales, solo contenedores para odds)
     const fixtures: Fixture[] = [];
     
     oddsMap.forEach((odds, eventId) => {
@@ -150,7 +149,7 @@ export class PipelineService {
         event: {
           eventId: eventId,
           sport: 'football',
-          league: '__ODDS_UPDATE__', // Marcador especial
+          league: '__ODDS_UPDATE__',
           homeTeam: '__DUMMY__',
           awayTeam: '__DUMMY__',
           scheduledAt: new Date().toISOString(),
@@ -161,19 +160,19 @@ export class PipelineService {
       });
     });
 
-    console.log(`   📦 Creados ${fixtures.length} contenedores para odds`);
+    console.log(`   📦 Created ${fixtures.length} containers for odds`);
     return fixtures;
   }
 
   /**
-   * Obtiene estadísticas del pipeline
+   * Gets pipeline statistics
    */
   async getStats() {
     return await deduplicationService.getStats();
   }
 
   /**
-   * Limpia el cache de deduplicación
+   * Clears the deduplication cache
    */
   async clearCache() {
     await deduplicationService.clearAll();

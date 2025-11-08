@@ -5,8 +5,8 @@ import pipelineService from '../services/pipelineService';
 import jwsService from '../services/jwsService';
 
 /**
- * Script específico para procesar odds updates
- * Busca automáticamente el archivo odds-update-*.json más reciente
+ * Script to process odds updates
+ * Automatically finds the most recent odds-update-*.json file
  */
 async function processOddsUpdate() {
   console.log('╔════════════════════════════════════════╗');
@@ -14,22 +14,22 @@ async function processOddsUpdate() {
   console.log('╚════════════════════════════════════════╝\n');
 
   try {
-    // Buscar archivo odds-update más reciente
+    // Find latest odds-update file
     const generatedDir = path.resolve('./generated');
     const files = await fs.readdir(generatedDir);
     const oddsFiles = files.filter((f) => f.startsWith('odds-update-') && f.endsWith('.json'));
 
     if (oddsFiles.length === 0) {
-      console.error('❌ No se encontraron archivos odds-update-*.json en ./generated/');
-      console.error('\n💡 Solución:');
-      console.error('   1. Copia odds updates del Generator:');
+      console.error('❌ No odds-update-*.json files found in ./generated/');
+      console.error('\n💡 Fix:');
+      console.error('   1. Copy odds updates from the Generator:');
       console.error('      cp ../lso-generator/generated/odds-update-*.json ./generated/');
-      console.error('   2. O inicia el Generator updater:');
+      console.error('   2. Or start the Generator updater:');
       console.error('      cd ../lso-generator && npm run start-odds-updater');
       process.exit(1);
     }
 
-    // Obtener el más reciente
+    // Get the most recent
     const filesWithStats = await Promise.all(
       oddsFiles.map(async (f) => {
         const filePath = path.join(generatedDir, f);
@@ -41,37 +41,37 @@ async function processOddsUpdate() {
     filesWithStats.sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
     const latestFile = filesWithStats[0];
 
-    console.log(`📁 Archivo: ${latestFile.file}\n`);
+    console.log(`📁 File: ${latestFile.file}\n`);
 
-    // Leer archivo
+    // Read file
     const content = await fs.readFile(latestFile.path, 'utf-8');
     const data = JSON.parse(content);
 
-    // Validar que sea odds update
+    // Validate it's an odds update
     if (data.type !== 'odds_update') {
-      console.error('❌ El archivo no es un odds update');
+      console.error('❌ File is not an odds update');
       process.exit(1);
     }
 
-    console.log('📊 Contenido:');
+    console.log('📊 Content:');
     console.log(`   Update #: ${data.updateNumber}`);
-    console.log(`   Partidos live: ${data.liveMatchesCount}`);
+    console.log(`   Live matches: ${data.liveMatchesCount}`);
     console.log(`   Odds: ${data.odds.length}`);
 
-    // Inicializar JWS
+    // Initialize JWS
     await jwsService.initialize();
 
-    // Procesar con el pipeline
+    // Process with pipeline
     const result = await pipelineService.process(data);
 
     if (!result.valid) {
-      console.error('\n❌ Pipeline falló:');
+      console.error('\n❌ Pipeline failed:');
       result.errors.forEach((err) => console.error(`   - ${err}`));
       process.exit(1);
     }
 
-    // Firmar payload
-    console.log('\n🔐 Firmando con JWS...');
+    // Sign payload
+    console.log('\n🔐 Signing with JWS...');
     const payload = {
       events: result.events,
       odds: result.odds,
@@ -85,7 +85,7 @@ async function processOddsUpdate() {
 
     const jws = await jwsService.sign(payload);
 
-    // Guardar
+    // Save
     const outputDir = path.resolve('./output');
     await fs.mkdir(outputDir, { recursive: true });
 
@@ -105,8 +105,8 @@ async function processOddsUpdate() {
 
     await fs.writeFile(outputPath, JSON.stringify(output, null, 2), 'utf-8');
 
-    console.log(`💾 Guardado: ${outputFilename}`);
-    console.log('\n✅ Procesamiento completado\n');
+    console.log(`💾 Saved: ${outputFilename}`);
+    console.log('\n✅ Processing completed\n');
 
     process.exit(0);
   } catch (error) {
