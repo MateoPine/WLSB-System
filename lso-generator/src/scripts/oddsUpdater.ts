@@ -4,6 +4,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import matchStateService from '../services/matchStateService';
 import oddsCalculatorService from '../services/oddsCalculatorService';
+import rabbitmqClient from '../config/rabbitmq';
 import { WeeklyFixtures, Odds, Event } from '../types';
 
 /**
@@ -133,7 +134,16 @@ async function generateOddsUpdates(): Promise<void> {
     console.log(`   Odds: ${homeOdd?.odds.toFixed(2)} | ${drawOdd?.odds.toFixed(2)} | ${awayOdd?.odds.toFixed(2)}`);
   }
 
-  await saveOddsUpdates(allOddsUpdates, timestamp);
+  const output = await saveOddsUpdates(allOddsUpdates, timestamp);
+
+  // Publish to RabbitMQ if connected
+  if (rabbitmqClient.getConfig().connected) {
+    try {
+      await rabbitmqClient.publishOddsUpdate(output);
+    } catch (error) {
+      console.warn('⚠️  Could not publish to RabbitMQ:', error instanceof Error ? error.message : error);
+    }
+  }
 
   console.log(`\n✅ Update completed: ${allOddsUpdates.length} odds generated`);
 }
@@ -141,7 +151,7 @@ async function generateOddsUpdates(): Promise<void> {
 /**
  * Saves odds updates to a JSON file
  */
-async function saveOddsUpdates(odds: Odds[], timestamp: string): Promise<void> {
+async function saveOddsUpdates(odds: Odds[], timestamp: string): Promise<any> {
   const outputDir = path.resolve('./generated');
   await fs.mkdir(outputDir, { recursive: true });
 
@@ -159,6 +169,8 @@ async function saveOddsUpdates(odds: Odds[], timestamp: string): Promise<void> {
   await fs.writeFile(filepath, JSON.stringify(output, null, 2), 'utf-8');
 
   console.log(`💾 Saved: ${filename}`);
+  
+  return output;
 }
 
 /**
@@ -182,6 +194,22 @@ async function start() {
   console.log('🎬 Starting LSO updater...');
   console.log('   (Press Ctrl+C to stop)\n');
 
+  // Connect to RabbitMQ if configured
+  const rabbitmqUrl = process.env.RABBITMQ_URL;
+  if (rabbitmqUrl) {
+    try {
+      console.log('📡 Connecting to RabbitMQ...');
+      await rabbitmqClient.connect();
+      console.log('✅ RabbitMQ connected - odds will be published automatically\n');
+    } catch (error) {
+      console.warn('⚠️  Could not connect to RabbitMQ (will only save to disk):', error instanceof Error ? error.message : error);
+      console.log('');
+    }
+  } else {
+    console.log('💡 RabbitMQ not configured - odds will only be saved to disk');
+    console.log('   Add RABBITMQ_URL to .env to enable automatic publishing\n');
+  }
+
   await generateOddsUpdates();
 
   const cronExpression = `*/${intervalSeconds} * * * * *`;
@@ -201,12 +229,22 @@ async function start() {
 process.on('SIGINT', async () => {
   console.log('\n\n👋 Stopping LSO updater...');
   console.log(`📊 Total updates generated: ${updateCount}`);
+  
+  try {
+    await rabbitmqClient.disconnect();
+  } catch {}
+  
   process.exit(0);
 });
 
 process.on('SIGTERM', async () => {
   console.log('\n\n👋 Stopping LSO updater...');
   console.log(`📊 Total updates generated: ${updateCount}`);
+  
+  try {
+    await rabbitmqClient.disconnect();
+  } catch {}
+  
   process.exit(0);
 });
 

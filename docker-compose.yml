@@ -251,6 +251,9 @@ services:
       RABBITMQ_EXCHANGE: lso.generator.output
       RABBITMQ_QUEUE: lso.generator.output.queue
       
+      # Odds updater configuration
+      ODDS_UPDATE_INTERVAL_SECONDS: ${ODDS_UPDATE_INTERVAL_SECONDS:-60}
+      
       # Output directory
       OUTPUT_DIR: /app/generated
     ports:

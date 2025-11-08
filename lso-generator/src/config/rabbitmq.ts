@@ -107,6 +107,39 @@ class RabbitMQClient {
   }
 
   /**
+   * Publish odds updates to the exchange
+   */
+  async publishOddsUpdate(update: any): Promise<boolean> {
+    if (!this.channel || !this.isConnected) {
+      throw new Error('Not connected to RabbitMQ. Call connect() first.');
+    }
+
+    try {
+      const content = Buffer.from(JSON.stringify(update));
+
+      const published = this.channel.publish(
+        this.exchangeName,
+        'odds_update',
+        content,
+        {
+          persistent: true,
+          contentType: 'application/json',
+          timestamp: Date.now(),
+        }
+      );
+
+      if (published) {
+        console.log(`✅ Odds update published to RabbitMQ (${update.odds?.length || 0} odds)`);
+      }
+
+      return published;
+    } catch (error) {
+      console.error('❌ Error publishing odds update:', error);
+      throw error;
+    }
+  }
+
+  /**
    * Disconnect from RabbitMQ
    */
   async disconnect(): Promise<void> {

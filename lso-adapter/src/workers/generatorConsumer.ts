@@ -118,11 +118,11 @@ async function startConsumer() {
     await channel.assertExchange(GENERATOR_EXCHANGE, 'direct', { durable: true });
     await channel.assertQueue(GENERATOR_QUEUE, { durable: true });
     await channel.bindQueue(GENERATOR_QUEUE, GENERATOR_EXCHANGE, 'fixtures');
+    await channel.bindQueue(GENERATOR_QUEUE, GENERATOR_EXCHANGE, 'odds_update');
 
-  console.log(`📡 Listening for fixtures from generator on: ${GENERATOR_QUEUE}`);
-  console.log('⏳ Waiting for messages...\n');
-
-    await channel.prefetch(1);
+    console.log(`📡 Listening for fixtures from generator on: ${GENERATOR_QUEUE}`);
+    console.log(`   Routing keys: fixtures, odds_update`);
+    console.log('⏳ Waiting for messages...\n');    await channel.prefetch(1);
 
     await channel.consume(
       GENERATOR_QUEUE,
@@ -131,16 +131,46 @@ async function startConsumer() {
 
         try {
           const content = msg.content.toString();
-          const fixtures = JSON.parse(content);
+          const data = JSON.parse(content);
 
-          console.log(`\n📥 Received: ${fixtures.fixtures?.length || 0} fixtures`);
-          console.log(`   Period: ${fixtures.weekStart} → ${fixtures.weekEnd}`);
+          // Detect type
+          const isOddsUpdate = data.type === 'odds_update';
+          const isFixtures = data.fixtures && Array.isArray(data.fixtures);
 
-          const { events: allEvents, odds: allOdds } = processFixtures(fixtures.fixtures);
+          if (isOddsUpdate) {
+            console.log(`\n📥 Received odds update: ${data.odds?.length || 0} odds`);
+            console.log(`   Update #${data.updateNumber} (${data.liveMatchesCount} live matches)`);
 
-          const result = await publisherService.publishAll(allEvents, allOdds);
-          
-          console.log(`✅ Published: ${result.eventsPublished} events, ${result.oddsPublished} odds`);
+            // Process odds update directly through pipeline
+            // The pipeline will create dummy fixtures internally
+            const { events: allEvents, odds: allOdds } = processFixtures(data.odds.map((odd: any) => ({
+              event: {
+                eventId: odd.eventId,
+                sport: 'football',
+                league: '__ODDS_UPDATE__',
+                homeTeam: '__DUMMY__',
+                awayTeam: '__DUMMY__',
+                scheduledAt: new Date().toISOString(),
+                venue: '__DUMMY__',
+                status: 'scheduled',
+              },
+              odds: [odd],
+            })));
+
+            const result = await publisherService.publishAll(allEvents, allOdds);
+            console.log(`✅ Published: ${result.eventsPublished} events, ${result.oddsPublished} odds`);
+
+          } else if (isFixtures) {
+            console.log(`\n📥 Received: ${data.fixtures?.length || 0} fixtures`);
+            console.log(`   Period: ${data.weekStart} → ${data.weekEnd}`);
+
+            const { events: allEvents, odds: allOdds } = processFixtures(data.fixtures);
+            const result = await publisherService.publishAll(allEvents, allOdds);
+            
+            console.log(`✅ Published: ${result.eventsPublished} events, ${result.oddsPublished} odds`);
+          } else {
+            console.warn('⚠️  Unknown message format, skipping');
+          }
 
           channel.ack(msg);
 
