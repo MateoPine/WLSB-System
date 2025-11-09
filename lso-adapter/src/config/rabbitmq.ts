@@ -1,8 +1,8 @@
 import amqp, { Channel } from 'amqplib';
 
 /**
- * Cliente singleton de RabbitMQ
- * Maneja conexión, channel, exchange y queue
+ * RabbitMQ singleton client
+ * Manages connection, channel, exchange and queue
  */
 class RabbitMQClient {
   private static instance: RabbitMQClient;
@@ -26,44 +26,39 @@ class RabbitMQClient {
   }
 
   /**
-   * Conecta a RabbitMQ y configura exchange + queue
+   * Connects to RabbitMQ and configures the exchange + queue
    */
   async connect(): Promise<void> {
     if (this.isConnected) {
-      console.log('⚠️  Ya conectado a RabbitMQ');
+      console.log('⚠️  Already connected to RabbitMQ');
       return;
     }
 
     const url = process.env.RABBITMQ_URL || 'amqp://localhost:5672';
-    console.log(`📡 Conectando a RabbitMQ: ${url}`);
+  console.log(`📡 Connecting to RabbitMQ: ${url}`);
 
     try {
-      // Crear conexión
       const connection = await amqp.connect(url);
       this.connection = connection;
-      console.log('✅ Conexión establecida');
+  console.log('✅ Connection established');
 
-      // Crear channel
       const channel = await connection.createChannel();
       this.channel = channel;
-      console.log('✅ Channel creado');
+  console.log('✅ Channel created');
 
-      // Configurar exchange (tipo topic para routing)
       await channel.assertExchange(this.exchangeName, 'topic', {
         durable: true,
       });
-      console.log(`✅ Exchange creado: ${this.exchangeName} (tipo: topic)`);
+  console.log(`✅ Exchange created: ${this.exchangeName} (type: topic)`);
 
-      // Configurar queue con soporte de prioridades
       await channel.assertQueue(this.queueName, {
         durable: true,
         arguments: {
-          'x-max-priority': 10, // Máxima prioridad: 10
+          'x-max-priority': 10,
         },
       });
-      console.log(`✅ Queue creada: ${this.queueName} (max-priority: 10)`);
+  console.log(`✅ Queue created: ${this.queueName} (max-priority: 10)`);
 
-      // Bind queue al exchange con routing keys
       await channel.bindQueue(
         this.queueName,
         this.exchangeName,
@@ -74,11 +69,10 @@ class RabbitMQClient {
         this.exchangeName,
         'lso.odds.*'
       );
-      console.log('✅ Queue bindeada: lso.events.*, lso.odds.*');
+  console.log('✅ Queue bound: lso.events.*, lso.odds.*');
 
       this.isConnected = true;
 
-      // Handlers de eventos
       connection.on('error', (err: Error) => {
         console.error('❌ RabbitMQ connection error:', err);
         this.isConnected = false;
@@ -90,13 +84,13 @@ class RabbitMQClient {
       });
 
     } catch (error) {
-      console.error('❌ Error conectando a RabbitMQ:', error);
+      console.error('❌ Error connecting to RabbitMQ:', error);
       throw error;
     }
   }
 
   /**
-   * Publica un mensaje al exchange con routing key y prioridad
+   * Publishes a message to the exchange with a routing key and priority
    */
   async publish(
     routingKey: string,
@@ -115,8 +109,8 @@ class RabbitMQClient {
         routingKey,
         content,
         {
-          persistent: true, // Mensaje persiste en disco
-          priority: priority, // Prioridad (0-10)
+          persistent: true,
+          priority: priority,
           contentType: 'application/json',
           timestamp: Date.now(),
         }
@@ -124,13 +118,13 @@ class RabbitMQClient {
 
       return published;
     } catch (error) {
-      console.error('❌ Error publicando mensaje:', error);
+      console.error('❌ Error publishing message:', error);
       throw error;
     }
   }
 
   /**
-   * Publica múltiples mensajes (batch)
+   * Publishes multiple messages as a batch
    */
   async publishBatch(
     messages: Array<{
@@ -154,7 +148,7 @@ class RabbitMQClient {
   }
 
   /**
-   * Obtiene estadísticas de la queue
+   * Gets statistics for the queue
    */
   async getQueueStats(): Promise<{
     queue: string;
@@ -173,13 +167,13 @@ class RabbitMQClient {
         consumerCount: info.consumerCount,
       };
     } catch (error) {
-      console.error('❌ Error obteniendo stats:', error);
+      console.error('❌ Error getting stats:', error);
       return null;
     }
   }
 
   /**
-   * Desconecta de RabbitMQ
+   * Disconnects from RabbitMQ
    */
   async disconnect(): Promise<void> {
     if (this.channel) {
@@ -193,7 +187,7 @@ class RabbitMQClient {
     }
 
     this.isConnected = false;
-    console.log('👋 Desconectado de RabbitMQ');
+    console.log('👋 Disconnected from RabbitMQ');
   }
 
   /**
@@ -204,7 +198,7 @@ class RabbitMQClient {
   }
 
   /**
-   * Obtiene info de configuración
+   * Gets configuration info
    */
   getConfig(): {
     exchange: string;

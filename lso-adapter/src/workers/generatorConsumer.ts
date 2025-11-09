@@ -5,12 +5,100 @@ import publisherService from '../services/publisherService';
 import jwsService from '../services/jwsService';
 
 /**
- * Worker que consume fixtures del generator y los procesa
- * Este worker escucha la cola lso.generator.output.queue
+ * Worker that consumes fixtures from the generator and processes them.
+ * This worker listens on the `lso.generator.output.queue` queue.
  */
 
 const GENERATOR_EXCHANGE = process.env.GENERATOR_EXCHANGE || 'lso.generator.output';
 const GENERATOR_QUEUE = process.env.GENERATOR_QUEUE || 'lso.generator.output.queue';
+
+const LEAGUE_COUNTRY_MAP: Record<string, string> = {
+  'Premier League': 'England',
+  'La Liga': 'Spain',
+  'Serie A': 'Italy',
+  'Bundesliga': 'Germany',
+  'Ligue 1': 'France',
+};
+
+/**
+ * Map a league to its corresponding country
+ */
+function getCountryFromLeague(league: string): string | undefined {
+  return LEAGUE_COUNTRY_MAP[league];
+}
+
+/**
+ * Transform a generator-format event into the internal format
+ */
+function mapEvent(fixtureEvent: any): any {
+  return {
+    id: fixtureEvent.eventId,
+    sport: fixtureEvent.sport,
+    league: fixtureEvent.league,
+    country: getCountryFromLeague(fixtureEvent.league),
+    homeTeam: fixtureEvent.homeTeam,
+    awayTeam: fixtureEvent.awayTeam,
+    startTime: fixtureEvent.scheduledAt,
+    venue: fixtureEvent.venue,
+    status: fixtureEvent.status === 'scheduled' ? 'pending' : fixtureEvent.status,
+    source: 'lso-generator',
+    processedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Add a fixture's odds to the aggregation map
+ */
+function aggregateOdds(oddsMap: Map<string, any>, eventId: string, fixtureOdds: any[]): void {
+  if (!oddsMap.has(eventId)) {
+    oddsMap.set(eventId, {
+      eventId: eventId,
+      home: null,
+      draw: null,
+      away: null,
+      source: 'lso-generator',
+      processedAt: new Date().toISOString(),
+    });
+  }
+
+  const aggregatedOdd = oddsMap.get(eventId)!;
+
+  for (const odd of fixtureOdds) {
+    if (odd.market === 'match_winner') {
+      if (odd.selection === 'home') {
+        aggregatedOdd.home = odd.odds;
+      } else if (odd.selection === 'draw') {
+        aggregatedOdd.draw = odd.odds;
+      } else if (odd.selection === 'away') {
+        aggregatedOdd.away = odd.odds;
+      }
+    }
+  }
+}
+
+/**
+ * Process an array of fixtures and return transformed events and odds
+ */
+function processFixtures(fixtures: any[]): { events: any[], odds: any[] } {
+  const events: any[] = [];
+  const oddsMap = new Map<string, any>();
+
+  for (const fixture of fixtures) {
+    if (fixture.event) {
+      const mappedEvent = mapEvent(fixture.event);
+      events.push(mappedEvent);
+    }
+
+    if (fixture.odds && Array.isArray(fixture.odds) && fixture.event) {
+      aggregateOdds(oddsMap, fixture.event.eventId, fixture.odds);
+    }
+  }
+
+  return {
+    events,
+    odds: Array.from(oddsMap.values()),
+  };
+}
 
 async function startConsumer() {
   console.log('╔════════════════════════════════════════╗');
@@ -18,30 +106,24 @@ async function startConsumer() {
   console.log('╚════════════════════════════════════════╝\n');
 
   try {
-    // IMPORTANTE: Inicializar JWS Service antes de procesar mensajes
-    console.log('🔑 Inicializando JWS Service...');
+    console.log('🔑 Initializing JWS Service...');
     await jwsService.initialize();
-    console.log('✅ JWS Service inicializado correctamente\n');
+    console.log('✅ JWS Service initialized successfully\n');
 
-    // Conectar a RabbitMQ (esto crea el exchange lso.incoming y queue)
     await rabbitmqClient.connect();
 
-    // Ahora crear un channel separado para consumir del generator
     const connection = await amqp.connect(process.env.RABBITMQ_URL || 'amqp://localhost:5672');
     const channel = await connection.createChannel();
 
-    // Asegurar que existe el exchange y queue del generator
     await channel.assertExchange(GENERATOR_EXCHANGE, 'direct', { durable: true });
     await channel.assertQueue(GENERATOR_QUEUE, { durable: true });
     await channel.bindQueue(GENERATOR_QUEUE, GENERATOR_EXCHANGE, 'fixtures');
+    await channel.bindQueue(GENERATOR_QUEUE, GENERATOR_EXCHANGE, 'odds_update');
 
-    console.log(`📡 Escuchando fixtures del generator en: ${GENERATOR_QUEUE}`);
-    console.log('⏳ Esperando mensajes...\n');
+    console.log(`📡 Listening for fixtures from generator on: ${GENERATOR_QUEUE}`);
+    console.log(`   Routing keys: fixtures, odds_update`);
+    console.log('⏳ Waiting for messages...\n');    await channel.prefetch(1);
 
-    // Configurar prefetch
-    await channel.prefetch(1);
-
-    // Consumir mensajes
     await channel.consume(
       GENERATOR_QUEUE,
       async (msg) => {
@@ -49,118 +131,77 @@ async function startConsumer() {
 
         try {
           const content = msg.content.toString();
-          const fixtures = JSON.parse(content);
+          const data = JSON.parse(content);
 
-          console.log(`\n📥 Recibido: ${fixtures.fixtures?.length || 0} fixtures`);
-          console.log(`   Período: ${fixtures.weekStart} → ${fixtures.weekEnd}`);
+          // Detect type
+          const isOddsUpdate = data.type === 'odds_update';
+          const isFixtures = data.fixtures && Array.isArray(data.fixtures);
 
-          // Helper para derivar país de la liga
-          const getCountryFromLeague = (league: string): string | undefined => {
-            const leagueCountryMap: Record<string, string> = {
-              'Premier League': 'England',
-              'La Liga': 'Spain',
-              'Serie A': 'Italy',
-              'Bundesliga': 'Germany',
-              'Ligue 1': 'France',
-            };
-            return leagueCountryMap[league];
-          };
+          if (isOddsUpdate) {
+            console.log(`\n📥 Received odds update: ${data.odds?.length || 0} odds`);
+            console.log(`   Update #${data.updateNumber} (${data.liveMatchesCount} live matches)`);
 
-          // Recolectar todos los eventos y odds
-          const allEvents: any[] = [];
-          const oddsMap = new Map<string, any>(); // Agrupar odds por eventId
+            // Process odds update directly through pipeline
+            // The pipeline will create dummy fixtures internally
+            const { events: allEvents, odds: allOdds } = processFixtures(data.odds.map((odd: any) => ({
+              event: {
+                eventId: odd.eventId,
+                sport: 'football',
+                league: '__ODDS_UPDATE__',
+                homeTeam: '__DUMMY__',
+                awayTeam: '__DUMMY__',
+                scheduledAt: new Date().toISOString(),
+                venue: '__DUMMY__',
+                status: 'scheduled',
+              },
+              odds: [odd],
+            })));
 
-          for (const fixture of fixtures.fixtures) {
-            // El generador usa "event" (singular), no "events" (plural)
-            if (fixture.event) {
-              // Mapear del formato del generador al formato interno
-              const mappedEvent = {
-                id: fixture.event.eventId, // Mapear eventId -> id
-                sport: fixture.event.sport,
-                league: fixture.event.league,
-                country: getCountryFromLeague(fixture.event.league), // Derivar país
-                homeTeam: fixture.event.homeTeam,
-                awayTeam: fixture.event.awayTeam,
-                startTime: fixture.event.scheduledAt, // Mapear scheduledAt -> startTime
-                venue: fixture.event.venue,
-                status: fixture.event.status === 'scheduled' ? 'pending' : fixture.event.status, // Mapear scheduled -> pending
-                source: 'lso-generator',
-                processedAt: new Date().toISOString(),
-              };
-              allEvents.push(mappedEvent);
-            }
+            const result = await publisherService.publishAll(allEvents, allOdds);
+            console.log(`✅ Published: ${result.eventsPublished} events, ${result.oddsPublished} odds`);
+
+          } else if (isFixtures) {
+            console.log(`\n📥 Received: ${data.fixtures?.length || 0} fixtures`);
+            console.log(`   Period: ${data.weekStart} → ${data.weekEnd}`);
+
+            const { events: allEvents, odds: allOdds } = processFixtures(data.fixtures);
+            const result = await publisherService.publishAll(allEvents, allOdds);
             
-            // Transformar odds individuales a formato agregado (home/draw/away)
-            if (fixture.odds && Array.isArray(fixture.odds)) {
-              const eventId = fixture.event.eventId;
-              
-              if (!oddsMap.has(eventId)) {
-                oddsMap.set(eventId, {
-                  eventId: eventId,
-                  home: null,
-                  draw: null,
-                  away: null,
-                  source: 'lso-generator',
-                  processedAt: new Date().toISOString(),
-                });
-              }
-              
-              const aggregatedOdd = oddsMap.get(eventId);
-              
-              // Extraer valores de match_winner
-              for (const odd of fixture.odds) {
-                if (odd.market === 'match_winner') {
-                  if (odd.selection === 'home') {
-                    aggregatedOdd.home = odd.odds;
-                  } else if (odd.selection === 'draw') {
-                    aggregatedOdd.draw = odd.odds;
-                  } else if (odd.selection === 'away') {
-                    aggregatedOdd.away = odd.odds;
-                  }
-                }
-              }
-            }
+            console.log(`✅ Published: ${result.eventsPublished} events, ${result.oddsPublished} odds`);
+          } else {
+            console.warn('⚠️  Unknown message format, skipping');
           }
 
-          // Convertir odds Map a array
-          const allOdds = Array.from(oddsMap.values());
-
-          // Publicar - cada mensaje se firmará individualmente con su propio JWS/JTI
-          const result = await publisherService.publishAll(allEvents, allOdds);
-          
-          console.log(`✅ Publicado: ${result.eventsPublished} eventos, ${result.oddsPublished} odds`);
-
-          // ACK el mensaje
           channel.ack(msg);
 
         } catch (error) {
-          console.error('❌ Error procesando mensaje:', error);
-          // NACK y requeue
+          console.error('❌ Error processing message:', error);
+
           channel.nack(msg, false, true);
         }
       },
       {
-        noAck: false, // Requiere ACK manual
+        noAck: false,
       }
     );
 
-    console.log('✅ Consumer iniciado correctamente\n');
+  console.log('✅ Consumer started successfully\n');
 
   } catch (error) {
-    console.error('❌ Error iniciando consumer:', error);
+    console.error('❌ Error starting consumer:', error);
     process.exit(1);
   }
 }
 
 // Graceful shutdown
 process.on('SIGTERM', async () => {
-  console.log('\n👋 Cerrando consumer...');
+  console.log('\n👋 Shutting down consumer...');
   await rabbitmqClient.disconnect();
   process.exit(0);
 });
 
 process.on('SIGINT', async () => {
-  console.log('\n👋 Cerrando consumer...');
+  console.log('\n👋 Shutting down consumer...');
   await rabbitmqClient.disconnect();
   process.exit(0);
 });

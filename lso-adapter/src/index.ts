@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import express from 'express';
-import routes from './routes';
+import jwksRoutes from './routes/jwks';
+import healthRoutes from './routes/health';
+import statsRoutes from './routes/stats';
 import redisClient from './config/redis';
 import rabbitmqClient from './config/rabbitmq';
 import jwsService from './services/jwsService';
@@ -18,7 +20,9 @@ app.use((req, res, next) => {
 });
 
 // Routes
-app.use('/', routes);
+app.use(jwksRoutes);
+app.use(healthRoutes);
+app.use(statsRoutes);
 
 // 404 handler
 app.use((req, res) => {
@@ -37,7 +41,7 @@ app.use((err: Error, req: express.Request, res: express.Response, next: express.
   });
 });
 
-// Inicializar y arrancar servidor
+// Initialize and start server
 async function start() {
   console.log('╔════════════════════════════════════════╗');
   console.log('║   🚀 LSO Adapter Server                ║');
@@ -45,44 +49,44 @@ async function start() {
   console.log('╚════════════════════════════════════════╝\n');
 
   try {
-    // Inicializar Redis
+    // Initialize Redis
     await redisClient.connect();
 
-    // Inicializar RabbitMQ
+    // Initialize RabbitMQ
     await rabbitmqClient.connect();
 
-    // Inicializar JWS Service
+    // Initialize JWS Service
     await jwsService.initialize();
 
-    // Iniciar servidor
+    // Start server
     app.listen(PORT, () => {
-      console.log(`\n✅ Servidor escuchando en puerto ${PORT}`);
-      console.log(`\n📍 Endpoints disponibles:`);
+      console.log(`\n✅ Server listening on port ${PORT}`);
+      console.log(`\n📍 Available endpoints:`);
       console.log(`   GET  http://localhost:${PORT}/.well-known/jwks.json`);
       console.log(`   GET  http://localhost:${PORT}/health`);
       console.log(`   GET  http://localhost:${PORT}/stats`);
       console.log('');
-      console.log('💡 Para procesar fixtures:');
+      console.log('💡 To process fixtures:');
       console.log('   npm run process-fixtures');
       console.log('');
     });
 
   } catch (error) {
-    console.error('❌ Error al iniciar servidor:', error);
+    console.error('❌ Error starting server:', error);
     process.exit(1);
   }
 }
 
 // Graceful shutdown
 process.on('SIGTERM', async () => {
-  console.log('\n👋 Cerrando servidor...');
+  console.log('\n👋 Shutting down server...');
   await redisClient.disconnect();
   await rabbitmqClient.disconnect();
   process.exit(0);
 });
 
 process.on('SIGINT', async () => {
-  console.log('\n👋 Cerrando servidor...');
+  console.log('\n👋 Shutting down server...');
   await redisClient.disconnect();
   await rabbitmqClient.disconnect();
   process.exit(0);

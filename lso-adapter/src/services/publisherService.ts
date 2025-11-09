@@ -1,21 +1,20 @@
 import rabbitmqClient from '../config/rabbitmq';
-import { InternalEvent, InternalOdds } from '../types';
+import { InternalEvent, InternalOdds } from '../types/InternalTypes';
 import jwsService from './jwsService';
 
 /**
- * Servicio para publicar eventos y odds a RabbitMQ
+ * Service to publish events and odds to RabbitMQ
  */
 export class PublisherService {
   /**
-   * Publica eventos con prioridad 5
-   * Cada evento se firma individualmente con su propio JTI
+   * Publishes events with priority 5
+   * Each event is signed individually with its own JTI
    */
   async publishEvents(events: InternalEvent[]): Promise<number> {
-    console.log(`\n📤 Publicando ${events.length} eventos...`);
+    console.log(`\n📤 Publishing ${events.length} events...`);
     let published = 0;
 
     for (const event of events) {
-      // Crear payload para firmar (con un solo evento)
       const payload = {
         events: [event],
         odds: [],
@@ -27,7 +26,6 @@ export class PublisherService {
         },
       };
       
-      // Firmar el payload
       const jws = await jwsService.sign(payload);
       
       const message = {
@@ -40,31 +38,30 @@ export class PublisherService {
       const success = await rabbitmqClient.publish(
         'lso.events.new',
         message,
-        5 // Prioridad: 5
+        5 
       );
 
       if (success) {
         published++;
-        console.log(`   ✅ Evento publicado: ${event.id} (${event.homeTeam} vs ${event.awayTeam})`);
+        console.log(`   ✅ Event published: ${event.id} (${event.homeTeam} vs ${event.awayTeam})`);
       } else {
-        console.error(`   ❌ Error publicando evento: ${event.id}`);
+        console.error(`   ❌ Error publishing event: ${event.id}`);
       }
     }
 
-    console.log(`📊 Eventos publicados: ${published}/${events.length}`);
+    console.log(`📊 Events published: ${published}/${events.length}`);
     return published;
   }
 
   /**
-   * Publica odds con prioridad 10
-   * Cada odd se firma individualmente con su propio JTI
+   * Publishes odds with priority 10
+   * Each odd is signed individually with its own JTI
    */
   async publishOdds(odds: InternalOdds[]): Promise<number> {
-    console.log(`\n📤 Publicando ${odds.length} odds...`);
+    console.log(`\n📤 Publishing ${odds.length} odds...`);
     let published = 0;
 
     for (const odd of odds) {
-      // Crear payload para firmar (con un solo odd)
       const payload = {
         events: [],
         odds: [odd],
@@ -76,7 +73,6 @@ export class PublisherService {
         },
       };
       
-      // Firmar el payload
       const jws = await jwsService.sign(payload);
       
       const message = {
@@ -89,26 +85,25 @@ export class PublisherService {
       const success = await rabbitmqClient.publish(
         'lso.odds.update',
         message,
-        10 // Prioridad: 10 (más alta que eventos)
+        10
       );
 
       if (success) {
         published++;
-        // Log menos verboso para odds (son muchos)
         if (published % 10 === 0 || published === odds.length) {
-          console.log(`   📊 Odds publicados: ${published}/${odds.length}`);
+          console.log(`   📊 Odds published: ${published}/${odds.length}`);
         }
       } else {
-        console.error(`   ❌ Error publicando odd: ${odd.id}`);
+        console.error(`   ❌ Error publishing odd: ${odd.id}`);
       }
     }
 
-    console.log(`✅ Total odds publicados: ${published}/${odds.length}`);
+    console.log(`✅ Total odds published: ${published}/${odds.length}`);
     return published;
   }
 
   /**
-   * Publica eventos Y odds en batch
+   * Publishes events AND odds in batch
    */
   async publishAll(
     events: InternalEvent[],
@@ -118,25 +113,23 @@ export class PublisherService {
     oddsPublished: number;
     total: number;
   }> {
-    console.log('\n📡 Publicando a RabbitMQ...');
-    console.log(`   Eventos: ${events.length}`);
+    console.log('\n📡 Publishing to RabbitMQ...');
+    console.log(`   Events: ${events.length}`);
     console.log(`   Odds: ${odds.length}`);
 
     const startTime = Date.now();
 
-    // Publicar eventos (prioridad 5) - cada uno con su propio JWS
     const eventsPublished = await this.publishEvents(events);
 
-    // Publicar odds (prioridad 10) - cada uno con su propio JWS
     const oddsPublished = await this.publishOdds(odds);
 
     const duration = Date.now() - startTime;
     const total = eventsPublished + oddsPublished;
 
-    console.log('\n✨ Publicación completada');
-    console.log(`   Duración: ${duration}ms`);
-    console.log(`   Total mensajes: ${total}`);
-    console.log(`   Velocidad: ${(total / (duration / 1000)).toFixed(0)} msg/s`);
+  console.log('\n✨ Publish completed');
+  console.log(`   Duration: ${duration}ms`);
+  console.log(`   Total messages: ${total}`);
+  console.log(`   Throughput: ${(total / (duration / 1000)).toFixed(0)} msg/s`);
 
     return {
       eventsPublished,
@@ -146,7 +139,7 @@ export class PublisherService {
   }
 
   /**
-   * Publica un solo odd actualizado (para el cron job)
+   * Publishes a single updated odd (for the cron job)
    */
   async publishSingleOdd(odd: InternalOdds, jws: string): Promise<boolean> {
     const message = {
@@ -160,7 +153,7 @@ export class PublisherService {
   }
 
   /**
-   * Obtiene estadísticas de la queue
+   * Gets statistics for the queue
    */
   async getQueueStats() {
     return await rabbitmqClient.getQueueStats();

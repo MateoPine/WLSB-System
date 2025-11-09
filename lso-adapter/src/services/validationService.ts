@@ -1,12 +1,15 @@
-import { LSOInput, LSOInputSchema, WeeklyFixtures, OddsUpdate, Fixture } from '../types';
+import { LSOInput, LSOInputSchema } from '../types/LSOInput';
+import { WeeklyFixtures } from '../types/WeeklyFixtures';
+import { OddsUpdate } from '../types/OddsUpdate';
+import { Fixture } from '../types/Fixture';
 import { ZodError } from 'zod';
 
 /**
- * Servicio para validar fixtures del Generator O odds updates
+ * Service to validate fixtures from the Generator or odds updates
  */
 export class ValidationService {
   /**
-   * Valida fixtures O odds updates
+   * Validates fixtures or odds updates
    */
   validate(data: unknown): {
     valid: boolean;
@@ -17,20 +20,16 @@ export class ValidationService {
     const errors: string[] = [];
 
     try {
-      // Validar con el union schema
       const input = LSOInputSchema.parse(data);
 
-      // Determinar tipo
       let type: 'fixtures' | 'odds_update' | null = null;
       
       if ('fixtures' in input) {
         type = 'fixtures';
-        // Validaciones adicionales para fixtures
         const additionalErrors = this.validateFixtures(input as WeeklyFixtures);
         errors.push(...additionalErrors);
       } else if ('type' in input && input.type === 'odds_update') {
         type = 'odds_update';
-        // Validaciones adicionales para odds updates
         const additionalErrors = this.validateOddsUpdate(input as OddsUpdate);
         errors.push(...additionalErrors);
       }
@@ -60,7 +59,7 @@ export class ValidationService {
   }
 
   /**
-   * Validaciones específicas para fixtures
+  * Specific validations for fixtures
    */
   private validateFixtures(fixtures: WeeklyFixtures): string[] {
     const errors: string[] = [];
@@ -69,7 +68,6 @@ export class ValidationService {
       errors.push('No fixtures to process');
     }
 
-    // Verificar fechas coherentes
     const weekStart = new Date(fixtures.weekStart);
     const weekEnd = new Date(fixtures.weekEnd);
     
@@ -77,7 +75,6 @@ export class ValidationService {
       errors.push('weekEnd must be after weekStart');
     }
 
-    // Validar cada fixture
     fixtures.fixtures.forEach((fixture, index) => {
       const fixtureErrors = this.validateFixture(fixture, index);
       errors.push(...fixtureErrors);
@@ -87,7 +84,7 @@ export class ValidationService {
   }
 
   /**
-   * Validaciones específicas para odds updates
+  * Specific validations for odds updates
    */
   private validateOddsUpdate(update: OddsUpdate): string[] {
     const errors: string[] = [];
@@ -96,7 +93,6 @@ export class ValidationService {
       errors.push('No odds to process');
     }
 
-    // Validar estructura de odds
     update.odds.forEach((odd, index) => {
       if (odd.odds < 1.01 || odd.odds > 100) {
         errors.push(`odds[${index}]: Invalid odds value ${odd.odds}`);
@@ -107,23 +103,20 @@ export class ValidationService {
   }
 
   /**
-   * Valida un fixture individual
+  * Validate an individual fixture
    */
   private validateFixture(fixture: Fixture, index: number): string[] {
     const errors: string[] = [];
     const prefix = `fixtures[${index}]`;
 
-    // Verificar que sea fútbol
     if (fixture.event.sport !== 'football') {
       errors.push(`${prefix}: Only football is supported (got ${fixture.event.sport})`);
     }
 
-    // Verificar odds mínimos
     if (fixture.odds.length < 3) {
       errors.push(`${prefix}: Minimum 3 odds required (got ${fixture.odds.length})`);
     }
 
-    // Verificar que todos los odds pertenezcan al mismo evento
     const mismatchedOdds = fixture.odds.filter(
       (odd) => odd.eventId !== fixture.event.eventId
     );
@@ -132,7 +125,6 @@ export class ValidationService {
       errors.push(`${prefix}: ${mismatchedOdds.length} odds have mismatched eventId`);
     }
 
-    // Verificar que la fecha del evento sea futura
     const scheduledAt = new Date(fixture.event.scheduledAt);
     const now = new Date();
 
@@ -140,7 +132,6 @@ export class ValidationService {
       errors.push(`${prefix}: Event scheduled in the past`);
     }
 
-    // Verificar que no haya equipos duplicados
     if (fixture.event.homeTeam === fixture.event.awayTeam) {
       errors.push(`${prefix}: homeTeam and awayTeam cannot be the same`);
     }
@@ -149,7 +140,7 @@ export class ValidationService {
   }
 
   /**
-   * Valida formato de UUID
+  * Validates UUID format
    */
   isValidUUID(uuid: string): boolean {
     const uuidRegex =

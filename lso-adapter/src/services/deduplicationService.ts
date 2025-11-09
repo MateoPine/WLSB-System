@@ -1,8 +1,8 @@
 import redisClient from '../config/redis';
-import { Fixture } from '../types';
+import { Fixture } from '../types/Fixture';
 
 /**
- * Servicio para deduplicar eventos usando Redis
+ * Service to deduplicate events using Redis
  */
 export class DeduplicationService {
   private ttlDays: number;
@@ -12,7 +12,7 @@ export class DeduplicationService {
   }
 
   /**
-   * Filtra fixtures duplicados
+   * Filters duplicate fixtures
    */
   async deduplicate(fixtures: Fixture[]): Promise<{
     unique: Fixture[];
@@ -33,7 +33,6 @@ export class DeduplicationService {
         duplicates.push(fixture);
       } else {
         unique.push(fixture);
-        // Marcar como procesado
         await redisClient.markAsProcessed(fixture.event.eventId, this.ttlDays);
       }
     }
@@ -50,35 +49,35 @@ export class DeduplicationService {
   }
 
   /**
-   * Verifica si un evento específico es duplicado
+   * Checks whether a specific event is a duplicate
    */
   async isDuplicate(eventId: string): Promise<boolean> {
     return await redisClient.isDuplicate(eventId);
   }
 
   /**
-   * Fuerza el marcado de un evento como procesado
+   * Force-mark an event as processed
    */
   async markAsProcessed(eventId: string): Promise<void> {
     await redisClient.markAsProcessed(eventId, this.ttlDays);
   }
 
   /**
-   * Elimina un evento del cache (útil para re-procesar)
+   * Removes an event from the cache (useful for re-processing)
    */
   async remove(eventId: string): Promise<void> {
     await redisClient.removeEvent(eventId);
   }
 
   /**
-   * Limpia todos los eventos del cache
+   * Clears all event keys from the cache
    */
   async clearAll(): Promise<void> {
     await redisClient.clearAllEvents();
   }
 
   /**
-   * Obtiene estadísticas de deduplicación
+   * Gets deduplication statistics
    */
   async getStats(): Promise<{ totalEvents: number; memoryUsed: string }> {
     return await redisClient.getStats();

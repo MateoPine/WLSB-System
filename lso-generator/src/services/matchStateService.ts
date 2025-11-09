@@ -1,13 +1,13 @@
 import { Event } from '../types';
 
 /**
- * Representa el estado actual de un partido de fútbol
+ * Represents the current state of a football match
  */
 export interface MatchState {
   eventId: string;
   homeTeam: string;
   awayTeam: string;
-  minute: number; // Minuto actual (0-90+)
+  minute: number;
   score: {
     home: number;
     away: number;
@@ -29,14 +29,14 @@ export interface MatchEvent {
 }
 
 /**
- * Servicio que simula el estado de partidos en tiempo real
- * Como si estuviéramos conectados a un LSO real
+ * Service that simulates match state in real-time
+ * As if we were connected to a real Live Sports Odds (LSO) feed
  */
 export class MatchStateService {
   private matchStates: Map<string, MatchState> = new Map();
 
   /**
-   * Inicializa el estado de un partido
+   * Initializes the state for a match
    */
   initializeMatch(event: Event): MatchState {
     const state: MatchState = {
@@ -55,7 +55,7 @@ export class MatchStateService {
   }
 
   /**
-   * Avanza el minuto del partido y simula eventos
+   * Advances the match minute and simulates events
    */
   advanceMatch(eventId: string): MatchState {
     const state = this.matchStates.get(eventId);
@@ -63,25 +63,22 @@ export class MatchStateService {
       throw new Error(`Match state not found for event ${eventId}`);
     }
 
-    // Avanzar 1 minuto
     state.minute += 1;
 
-    // Simular eventos del partido
     this.simulateMatchEvents(state);
 
-    // Actualizar momentum
     this.updateMomentum(state);
 
     return state;
   }
 
   /**
-   * Simula eventos del partido basado en probabilidades
+   * Simulates match events based on probabilities
    */
   private simulateMatchEvents(state: MatchState): void {
     const random = Math.random();
 
-    // Probabilidad de gol: ~3% por minuto (2-3 goles por partido)
+    // Goal probability: ~3% per minute (roughly 2-3 goals per match)
     if (random < 0.03) {
       const team = this.getTeamByMomentum(state);
       state.score[team]++;
@@ -90,16 +87,15 @@ export class MatchStateService {
         minute: state.minute,
         type: 'goal',
         team,
-        description: `⚽ GOL de ${team === 'home' ? state.homeTeam : state.awayTeam}!`,
+        description: `⚽ GOAL by ${team === 'home' ? state.homeTeam : state.awayTeam}!`,
         impactLevel: 'high',
       });
 
-      // El momentum cambia después de un gol
       state.momentum = team;
       return;
     }
 
-    // Probabilidad de tarjeta roja: ~1% por minuto
+    // Red card probability: ~1% per minute
     if (random > 0.97 && random < 0.98) {
       const team = Math.random() < 0.5 ? 'home' : 'away';
       state.redCards[team]++;
@@ -108,16 +104,15 @@ export class MatchStateService {
         minute: state.minute,
         type: 'red_card',
         team,
-        description: `🟥 TARJETA ROJA para ${team === 'home' ? state.homeTeam : state.awayTeam}`,
+        description: `🟥 RED CARD for ${team === 'home' ? state.homeTeam : state.awayTeam}`,
         impactLevel: 'high',
       });
 
-      // Tarjeta roja cambia momentum al equipo contrario
       state.momentum = team === 'home' ? 'away' : 'home';
       return;
     }
 
-    // Probabilidad de penalty: ~0.5% por minuto
+    // Penalty probability: ~0.5% per minute
     if (random > 0.985 && random < 0.99) {
       const team = this.getTeamByMomentum(state);
       
@@ -125,13 +120,13 @@ export class MatchStateService {
         minute: state.minute,
         type: 'penalty',
         team,
-        description: `🎯 PENALTY para ${team === 'home' ? state.homeTeam : state.awayTeam}`,
+        description: `🎯 PENALTY for ${team === 'home' ? state.homeTeam : state.awayTeam}`,
         impactLevel: 'medium',
       });
       return;
     }
 
-    // Probabilidad de tarjeta amarilla: ~5% por minuto
+    // Yellow card probability: ~5% per minute
     if (random > 0.95 && random < 0.98) {
       const team = Math.random() < 0.5 ? 'home' : 'away';
       
@@ -139,14 +134,14 @@ export class MatchStateService {
         minute: state.minute,
         type: 'yellow_card',
         team,
-        description: `🟨 Tarjeta amarilla`,
+        description: `🟨 Yellow card`,
         impactLevel: 'low',
       });
     }
   }
 
   /**
-   * Obtiene el equipo más probable de marcar basado en momentum
+   * Gets the most likely scoring team based on momentum
    */
   private getTeamByMomentum(state: MatchState): 'home' | 'away' {
     if (state.momentum === 'neutral') {
@@ -159,7 +154,7 @@ export class MatchStateService {
   }
 
   /**
-   * Actualiza el momentum basado en el estado del partido
+   * Updates momentum based on the match state
    */
   private updateMomentum(state: MatchState): void {
     const scoreDiff = state.score.home - state.score.away;
@@ -179,7 +174,7 @@ export class MatchStateService {
       state.momentum = 'home';
     }
 
-    // Cambio aleatorio de momentum (15% probabilidad)
+    // Random momentum change (15% probability)
     if (Math.random() < 0.15) {
       const options: ('home' | 'neutral' | 'away')[] = ['home', 'neutral', 'away'];
       state.momentum = options[Math.floor(Math.random() * 3)];
@@ -187,14 +182,14 @@ export class MatchStateService {
   }
 
   /**
-   * Obtiene el estado actual de un partido
+   * Gets the current state for a match
    */
   getMatchState(eventId: string): MatchState | undefined {
     return this.matchStates.get(eventId);
   }
 
   /**
-   * Verifica si un partido está "live" (en juego)
+   * Checks if a match is "live" (in play)
    */
   isMatchLive(event: Event): boolean {
     const now = new Date();
@@ -205,7 +200,7 @@ export class MatchStateService {
   }
 
   /**
-   * Calcula el minuto actual del partido
+   * Calculates the current minute of the match
    */
   calculateCurrentMinute(event: Event): number {
     const now = new Date();
@@ -213,12 +208,11 @@ export class MatchStateService {
     const elapsedMs = now.getTime() - startTime.getTime();
     const elapsedMinutes = Math.floor(elapsedMs / 60000);
 
-    // Limitar a 90 minutos + tiempo extra
     return Math.min(elapsedMinutes, 95);
   }
 
   /**
-   * Obtiene eventos recientes (últimos 5 minutos)
+   * Gets recent events (last N minutes)
    */
   getRecentEvents(state: MatchState, minutes: number = 5): MatchEvent[] {
     return state.matchEvents.filter(

@@ -1,12 +1,13 @@
 import { v4 as uuidv4 } from 'uuid';
-import { Fixture, InternalEvent, InternalOdds } from '../types';
+import { Fixture } from '../types/Fixture';
+import { InternalEvent, InternalOdds } from '../types/InternalTypes';
 
 /**
- * Servicio para mapear fixtures del Generator al formato interno
+ * Service to map Generator fixtures into the internal format
  */
 export class MappingService {
   /**
-   * Mapea fixtures a formato interno
+   * Maps fixtures into internal format
    */
   map(fixtures: Fixture[]): {
     events: InternalEvent[];
@@ -16,13 +17,11 @@ export class MappingService {
     const odds: InternalOdds[] = [];
 
     fixtures.forEach((fixture) => {
-      // Solo mapear evento si NO es dummy (odds updates no tienen eventos reales)
       if (!this.isDummyEvent(fixture.event)) {
         const internalEvent = this.mapEvent(fixture);
         events.push(internalEvent);
       }
 
-      // Siempre mapear odds
       const internalOdds = this.mapOdds(fixture);
       odds.push(...internalOdds);
     });
@@ -31,7 +30,7 @@ export class MappingService {
   }
 
   /**
-   * Verifica si un evento es dummy (contenedor de odds update)
+   * Checks whether an event is a dummy container (used for odds updates)
    */
   private isDummyEvent(event: any): boolean {
     return event.league === '__ODDS_UPDATE__' || 
@@ -40,7 +39,7 @@ export class MappingService {
   }
 
   /**
-   * Mapea un evento individual
+   * Maps a single fixture event to InternalEvent
    */
   private mapEvent(fixture: Fixture): InternalEvent {
     return {
@@ -58,7 +57,7 @@ export class MappingService {
   }
 
   /**
-   * Mapea odds de un fixture
+   * Maps odds from a fixture to InternalOdds
    */
   private mapOdds(fixture: Fixture): InternalOdds[] {
     return fixture.odds.map((odd) => ({
@@ -72,14 +71,14 @@ export class MappingService {
   }
 
   /**
-   * Mapea un evento individual (útil para procesamiento unitario)
+   * Maps a single event (useful for unit processing)
    */
   mapSingleEvent(fixture: Fixture): InternalEvent {
     return this.mapEvent(fixture);
   }
 
   /**
-   * Mapea odds individuales (útil para procesamiento unitario)
+   * Maps single odds entries (useful for unit processing)
    */
   mapSingleOdds(fixture: Fixture): InternalOdds[] {
     return this.mapOdds(fixture);

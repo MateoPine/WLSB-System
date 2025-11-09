@@ -251,6 +251,23 @@ services:
       RABBITMQ_EXCHANGE: lso.generator.output
       RABBITMQ_QUEUE: lso.generator.output.queue
       
+      # Scheduler configuration
+      # Cron format: minute hour day-of-month month day-of-week
+      # Default: Every Monday at 02:00 AM (0 2 * * 1)
+      FIXTURE_GENERATION_CRON: ${FIXTURE_GENERATION_CRON:-0 2 * * 1}
+      
+      # Cleanup: Every Monday at 01:00 AM (1 hour before generation)
+      CLEANUP_CRON: ${CLEANUP_CRON:-0 1 * * 1}
+      
+      # Retention policy for old fixtures (days)
+      RETENTION_DAYS: ${RETENTION_DAYS:-14}
+      
+      # Odds updater interval (seconds)
+      ODDS_UPDATE_INTERVAL_SECONDS: ${ODDS_UPDATE_INTERVAL_SECONDS:-60}
+      
+      # Fixtures generation
+      EVENTS_PER_WEEK: ${EVENTS_PER_WEEK:-20}
+      
       # Output directory
       OUTPUT_DIR: /app/generated
     ports:
@@ -358,7 +375,9 @@ services:
       rabbitmq:
         condition: service_healthy
       lso-generator:
-        condition: service_started
+        condition: service_healthy
+      lso-adapter:
+        condition: service_healthy
     command: sh -c "npm run worker"
     networks:
       - wlsb-network

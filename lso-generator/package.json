@@ -6,16 +6,21 @@
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js",
+    "start": "node dist/scripts/startAll.js",
+    "start:server": "node dist/index.js",
     "test": "jest",
     "generate": "node dist/scripts/generateFixtures.js",
-    "start-odds-updater": "node dist/scripts/oddsUpdater.js"
+    "start-odds-updater": "node dist/scripts/oddsUpdater.js",
+    "update-odds-once": "node dist/scripts/updateOddsOnce.js",
+    "cleanup": "node dist/scripts/cleanupOldFixtures.js",
+    "scheduler": "node dist/scripts/scheduler.js"
   },
   "keywords": ["lso", "sports", "fixtures", "gemini", "football"],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "@google/genai": "latest",
+    "zod-to-json-schema": "^3.21.0",
     "amqplib": "^0.10.3",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",

@@ -1,7 +1,7 @@
 import { createClient, RedisClientType } from 'redis';
 
 /**
- * Cliente singleton de Redis para deduplicación
+ * Redis singleton client for deduplication
  */
 class RedisClient {
   private static instance: RedisClient;
@@ -26,7 +26,7 @@ class RedisClient {
     const redisPort = parseInt(process.env.REDIS_PORT || '6379', 10);
     const redisPassword = process.env.REDIS_PASSWORD;
 
-    console.log(`📡 Conectando a Redis: ${redisHost}:${redisPort}`);
+  console.log(`📡 Connecting to Redis: ${redisHost}:${redisPort}`);
 
     this.client = createClient({
       socket: {
@@ -41,7 +41,7 @@ class RedisClient {
     });
 
     this.client.on('connect', () => {
-      console.log('✅ Conectado a Redis');
+      console.log('✅ Connected to Redis');
     });
 
     await this.client.connect();
@@ -52,12 +52,12 @@ class RedisClient {
     if (this.client && this.isConnected) {
       await this.client.quit();
       this.isConnected = false;
-      console.log('👋 Desconectado de Redis');
+      console.log('👋 Disconnected from Redis');
     }
   }
 
   /**
-   * Verifica si un evento ya existe (deduplicación)
+   * Checks if an event already exists (deduplication)
    */
   async isDuplicate(eventId: string): Promise<boolean> {
     if (!this.client) {
@@ -70,7 +70,7 @@ class RedisClient {
   }
 
   /**
-   * Marca un evento como procesado
+   * Marks an event as processed
    */
   async markAsProcessed(eventId: string, ttlDays: number = 7): Promise<void> {
     if (!this.client) {
@@ -86,7 +86,7 @@ class RedisClient {
   }
 
   /**
-   * Obtiene información de un evento
+   * Gets information for an event
    */
   async getEventInfo(eventId: string): Promise<string | null> {
     if (!this.client) {
@@ -98,7 +98,7 @@ class RedisClient {
   }
 
   /**
-   * Elimina un evento (útil para testing)
+   * Removes an event (useful for testing)
    */
   async removeEvent(eventId: string): Promise<void> {
     if (!this.client) {
@@ -110,7 +110,7 @@ class RedisClient {
   }
 
   /**
-   * Limpia todas las keys de eventos (útil para testing)
+   * Clears all event keys (useful for testing)
    */
   async clearAllEvents(): Promise<void> {
     if (!this.client) {
@@ -120,12 +120,12 @@ class RedisClient {
     const keys = await this.client.keys('event:*');
     if (keys.length > 0) {
       await this.client.del(keys);
-      console.log(`🗑️  Eliminados ${keys.length} eventos de Redis`);
+      console.log(`🗑️  Removed ${keys.length} events from Redis`);
     }
   }
 
   /**
-   * Obtiene estadísticas de Redis
+   * Gets Redis statistics
    */
   async getStats(): Promise<{ totalEvents: number; memoryUsed: string }> {
     if (!this.client) {
@@ -135,8 +135,7 @@ class RedisClient {
     const keys = await this.client.keys('event:*');
     const info = await this.client.info('memory');
     
-    // Parsear memoria usada
-    const memoryMatch = info.match(/used_memory_human:([^\r\n]+)/);
+  const memoryMatch = info.match(/used_memory_human:([^\r\n]+)/);
     const memoryUsed = memoryMatch ? memoryMatch[1] : 'Unknown';
 
     return {
