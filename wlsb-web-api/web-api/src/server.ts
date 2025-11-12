@@ -14,6 +14,7 @@ import devRouter from './routes/dev';
 import jwksRouter from './routes/jwks';
 import jwsService from './services/jws.service';
 import sseService from './services/sse.service';
+import rabbitmqService from './services/rabbitmq.service';
 
 // Cargar variables de entorno
 dotenv.config();
@@ -111,6 +112,26 @@ async function startServer() {
     const sseStats = sseService.getStats();
     console.log(`🔌 SSE Service: READY (uptime: 0ms, clients: ${sseStats.totalClients})`);
     
+    // Inicializar RabbitMQ Service (Sprint 2 Día 10)
+    console.log('🐰 Connecting to RabbitMQ...');
+    await rabbitmqService.connect();
+    
+    // Configurar consumer: odds.updated → broadcast SSE
+    await rabbitmqService.setupWebUpdatesConsumer(async (data) => {
+      const { eventId, odds } = data;
+      
+      console.log('[Server] 📢 Broadcasting odds update via SSE', {
+        eventId,
+        odds,
+        connectedClients: sseService.getStats().totalClients
+      });
+      
+      // Broadcast a todos los clientes SSE conectados
+      sseService.broadcast('odds-update', { eventId, odds });
+    });
+    
+    console.log(`🐰 RabbitMQ Service: READY (consumer: web.updates.queue)`);
+    
     // Iniciar servidor HTTP
     app.listen(PORT, () => {
       console.log(`✅ Web API running on port ${PORT}`);
@@ -118,6 +139,7 @@ async function startServer() {
       console.log(`🔗 Core API URL: ${process.env.CORE_API_URL || 'http://localhost:3001'}`);
       console.log(`🔐 JWS Signing: ${jwsService.isReady() ? 'ENABLED' : 'DISABLED'}`);
       console.log(`🔌 SSE Service: ENABLED (heartbeat: 30s)`);
+      console.log(`🐰 RabbitMQ Consumer: ENABLED (queue: web.updates.queue)`);
     });
   } catch (error) {
     console.error('❌ Failed to start server:', error);
@@ -131,6 +153,7 @@ async function startServer() {
 process.on('SIGTERM', async () => {
   console.log('📴 SIGTERM received, shutting down gracefully...');
   sseService.disconnectAll(); // Desconectar clientes SSE
+  await rabbitmqService.close(); // Cerrar conexión RabbitMQ
   await redisClient.disconnect();
   process.exit(0);
 });
@@ -138,6 +161,7 @@ process.on('SIGTERM', async () => {
 process.on('SIGINT', async () => {
   console.log('📴 SIGINT received, shutting down gracefully...');
   sseService.disconnectAll(); // Desconectar clientes SSE
+  await rabbitmqService.close(); // Cerrar conexión RabbitMQ
   await redisClient.disconnect();
   process.exit(0);
 });
