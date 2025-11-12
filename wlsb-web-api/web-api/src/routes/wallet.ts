@@ -209,7 +209,7 @@ router.post('/wallet/load', authenticate, walletLoadRateLimit, async (req: Reque
         userId,
         email,
         amount,
-        paymentToken
+        token: paymentToken // Core espera 'token' no 'paymentToken'
       },
       {
         timeout: 10000, // 10 segundos para operaciones de pago

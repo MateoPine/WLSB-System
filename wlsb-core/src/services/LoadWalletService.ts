@@ -3,12 +3,7 @@ import WalletRepository from '../repositories/WalletRepository';
 import OutboxRepository from '../repositories/OutboxRepository';
 import { ILoadWalletOutput } from '../types/dtos';
 import auditPayloadBuilder from '../builders/auditPayloadBuilder';
-
-interface PaymentResult {
-  success: boolean;
-  transactionId?: string;
-  error?: string;
-}
+import { paymentAdapter } from '../config/dependencies';
 
 /**
  * Service para cargar saldo a wallet
@@ -20,11 +15,16 @@ class LoadWalletService {
     // Validaciones de entrada
     this.validateInput(amount, paymentToken);
     
-    // Procesar pago con proveedor externo
-    const paymentResult = await this.mockPaymentCharge(paymentToken, amount);
+    // Procesar pago con el adapter (Stripe o Mock según configuración)
+    console.log(`[LoadWallet] Processing payment for user ${userId}, amount: $${amount}`);
+    
+    const paymentResult = await paymentAdapter.charge(userId, amount, paymentToken);
+    
     if (!paymentResult.success) {
-      throw new Error('Payment failed: ' + paymentResult.error);
+      throw new Error('Payment processing failed');
     }
+    
+    console.log(`[LoadWallet] ✅ Payment successful: ${paymentResult.transactionId}`);
     
     return await sequelize.transaction(async (t) => {
       // 1. Incrementar saldo de wallet
@@ -72,25 +72,6 @@ class LoadWalletService {
     
     if (!paymentToken || !paymentToken.startsWith('tok_')) {
       throw new Error('Invalid payment token');
-    }
-  }
-  
-  // Mock of payment charge
-  private async mockPaymentCharge(_token: string, _amount: number): Promise<PaymentResult> {
-    // Simulate network delay
-    await new Promise(resolve => setTimeout(resolve, 100));
-    
-    // 95% success rate
-    if (Math.random() < 0.95) {
-      return {
-        success: true,
-        transactionId: `txn_mock_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-      };
-    } else {
-      return {
-        success: false,
-        error: 'Insufficient funds'
-      };
     }
   }
 }

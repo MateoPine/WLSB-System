@@ -133,6 +133,10 @@ services:
       WEB_API_JWKS_URL: http://web-api:3000/.well-known/jwks.json
       LSO_ADAPTER_JWKS_URL: http://lso-adapter:3002/.well-known/jwks.json
       
+      # Payment Provider (Sprint 2 Día 8)
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      
       # JWT (shared secret with Web API)
       JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
     ports:

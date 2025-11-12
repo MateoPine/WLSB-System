@@ -6,6 +6,7 @@
 
 import { Router, Request, Response } from 'express';
 import paymentAdapter from '../services/payment.adapter.mock';
+import redisClient from '../config/redis';
 
 const router = Router();
 
@@ -13,7 +14,7 @@ const router = Router();
  * POST /dev/payment/mock-token
  * Genera un token de pago mock para testing
  */
-router.post('/dev/payment/mock-token', (req: Request, res: Response) => {
+router.post('/dev/payment/mock-token', async (req: Request, res: Response) => {
   try {
     // Solo permitir en desarrollo
     if (process.env.NODE_ENV === 'production') {
@@ -61,11 +62,25 @@ router.post('/dev/payment/mock-token', (req: Request, res: Response) => {
     try {
       const token = paymentAdapter.generateMockToken(cardNumber, expiryMonth, expiryYear);
 
+      // Guardar token en Redis para validación en el Core (Sprint 2 Día 8)
+      const redisKey = `payment:token:${token.token}`;
+      const tokenData = JSON.stringify({
+        cardLast4: token.cardLast4,
+        brand: token.brand,
+        createdAt: token.createdAt,
+        expiresAt: token.expiresAt
+      });
+      
+      // TTL: 1 hora (3600 segundos)
+      const redis = redisClient.getClient();
+      await redis.setex(redisKey, 3600, tokenData);
+
       console.log(JSON.stringify({
         type: 'dev',
         action: 'generate_payment_token',
         cardLast4: token.cardLast4,
         brand: token.brand,
+        redisKey,
         requestId: (req as any).requestId,
         timestamp: new Date().toISOString()
       }));
