@@ -4,6 +4,7 @@ import { authenticate } from '../middlewares/authenticate';
 import { walletLoadRateLimit } from '../middlewares/rateLimit';
 import { LoadWalletRequest, LoadWalletResponse, WalletBalanceResponse } from '../types/bet.types';
 import cacheService from '../services/cache.service';
+import jwsService from '../services/jws.service';
 
 const router = Router();
 
@@ -59,22 +60,30 @@ router.get('/wallet/balance/:email', authenticate, async (req: Request, res: Res
 
     const coreUrl = process.env.CORE_API_URL || 'http://localhost:3001';
 
+    // Firmar request con JWS (Sprint 2 Día 6)
+    const jws = jwsService.signRequestToCore(
+      { email },
+      requestingUserId
+    );
+
     console.log(JSON.stringify({
       type: 'wallet',
       action: 'get_balance',
       email,
       requestingUserId,
       source: 'core',
+      signed: true,
       requestId: req.requestId,
       timestamp: new Date().toISOString()
     }));
 
-    // Forward al Core API
+    // Forward al Core API con JWS
     const response = await axios.get<WalletBalanceResponse>(
       `${coreUrl}/internal/wallet/${email}`,
       {
         timeout: 5000,
         headers: {
+          'Authorization': `Bearer ${jws}`,
           'X-Request-Id': req.requestId
         }
       }
@@ -174,6 +183,12 @@ router.post('/wallet/load', authenticate, walletLoadRateLimit, async (req: Reque
 
     const coreUrl = process.env.CORE_API_URL || 'http://localhost:3001';
 
+    // Firmar request con JWS (Sprint 2 Día 6)
+    const jws = jwsService.signRequestToCore(
+      { userId, email, amount, paymentToken },
+      userId
+    );
+
     console.log(JSON.stringify({
       type: 'wallet',
       action: 'load',
@@ -181,11 +196,12 @@ router.post('/wallet/load', authenticate, walletLoadRateLimit, async (req: Reque
       email,
       amount,
       hasPaymentToken: !!paymentToken,
+      signed: true,
       requestId: req.requestId,
       timestamp: new Date().toISOString()
     }));
 
-    // Forward al Core API
+    // Forward al Core API con JWS
     // El Core se encargará de validar el payment token y procesar el pago
     const response = await axios.post<LoadWalletResponse>(
       `${coreUrl}/internal/wallet/load`,
@@ -198,6 +214,7 @@ router.post('/wallet/load', authenticate, walletLoadRateLimit, async (req: Reque
       {
         timeout: 10000, // 10 segundos para operaciones de pago
         headers: {
+          'Authorization': `Bearer ${jws}`,
           'Content-Type': 'application/json',
           'X-Request-Id': req.requestId
         }

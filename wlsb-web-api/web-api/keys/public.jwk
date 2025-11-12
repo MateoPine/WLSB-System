@@ -1,0 +1,8 @@
+{
+  "kty": "RSA",
+  "n": "3gDTnDTKmldOaoZK82qbWs_IrRVPku7bIuv9P3yeYEMDRUOxKmlIksraAWk-Zjp4E_w7HFF4B87QAEAI0qlp2a22FTGpnx9zr1nmfNuZoYD7jvBpAosd63LfOebYOgZJL2O8hXsVoDLb0dY9_DLBH-raP2jmBsLKNYfMhOkP0RgOIrm-7WXWpx1M6QmcsWB3rbXZgqsp6W3uDJWVWpISb7dBD50ejWUdpGJd3YPvyTchsH-h9ijoXv6IHAwJqNmTkOqv5NctqcxUY6_yitwGgqpiB-3R3xlb6V1pchDV8-rCm2uoRpYTDi8BBZlIHlCAu2PaTVkNeukEXnyEVgzXmQ",
+  "e": "AQAB",
+  "alg": "RS256",
+  "use": "sig",
+  "kid": "web-api-key-001"
+}

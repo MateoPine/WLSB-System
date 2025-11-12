@@ -11,6 +11,8 @@ import authRouter from './routes/auth';
 import betsRouter from './routes/bets';
 import walletRouter from './routes/wallet';
 import devRouter from './routes/dev';
+import jwksRouter from './routes/jwks';
+import jwsService from './services/jws.service';
 
 // Cargar variables de entorno
 dotenv.config();
@@ -49,6 +51,7 @@ app.use(authRouter);    // Rutas de autenticación (/auth/*)
 app.use(betsRouter);    // Rutas de apuestas (/bets)
 app.use(walletRouter);  // Rutas de wallet (/wallet/*)
 app.use(devRouter);     // Rutas de desarrollo (/dev/*) - Solo en dev/test
+app.use(jwksRouter);    // JWKS endpoint (/.well-known/jwks.json) - Sprint 2 Día 6
 
 // Ruta raíz
 app.get('/', (_req, res) => {
@@ -98,11 +101,16 @@ async function startServer() {
     console.log('🔄 Connecting to Redis...');
     redisClient.connect();
     
+    // Inicializar JWS Service (Sprint 2 Día 6)
+    console.log('🔑 Initializing JWS Service...');
+    await jwsService.initialize();
+    
     // Iniciar servidor HTTP
     app.listen(PORT, () => {
       console.log(`✅ Web API running on port ${PORT}`);
       console.log(`📍 Environment: ${process.env.NODE_ENV || 'development'}`);
       console.log(`🔗 Core API URL: ${process.env.CORE_API_URL || 'http://localhost:3001'}`);
+      console.log(`🔐 JWS Signing: ${jwsService.isReady() ? 'ENABLED' : 'DISABLED'}`);
     });
   } catch (error) {
     console.error('❌ Failed to start server:', error);

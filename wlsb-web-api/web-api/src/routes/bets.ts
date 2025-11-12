@@ -3,6 +3,7 @@ import axios from 'axios';
 import { authenticate } from '../middlewares/authenticate';
 import { betsRateLimit } from '../middlewares/rateLimit';
 import { PlaceBetRequest, PlaceBetResponse } from '../types/bet.types';
+import jwsService from '../services/jws.service';
 
 const router = Router();
 
@@ -52,8 +53,11 @@ router.post('/bets', authenticate, betsRateLimit, async (req: Request, res: Resp
 
     const coreUrl = process.env.CORE_API_URL || 'http://localhost:3001';
 
-    // TODO Sprint 2 Día 6: Firmar request con JWS
-    // const jws = signRequestToCore({ userId, eventId, option, amount });
+    // Firmar request con JWS (Sprint 2 Día 6)
+    const jws = jwsService.signRequestToCore(
+      { userId, eventId, option, amount },
+      userId
+    );
 
     console.log(JSON.stringify({
       type: 'bet',
@@ -62,11 +66,12 @@ router.post('/bets', authenticate, betsRateLimit, async (req: Request, res: Resp
       eventId,
       option,
       amount,
+      signed: true,
       requestId: req.requestId,
       timestamp: new Date().toISOString()
     }));
 
-    // Forward al Core API
+    // Forward al Core API con JWS
     const response = await axios.post<PlaceBetResponse>(
       `${coreUrl}/internal/bets`,
       {
@@ -78,6 +83,7 @@ router.post('/bets', authenticate, betsRateLimit, async (req: Request, res: Resp
       {
         timeout: 5000,
         headers: {
+          'Authorization': `Bearer ${jws}`,
           'Content-Type': 'application/json',
           'X-Request-Id': req.requestId
         }
