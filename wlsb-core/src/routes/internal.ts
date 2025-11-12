@@ -5,8 +5,13 @@ import { LoadWalletService } from '../services/LoadWalletService';
 import { ListEventsService } from '../services/ListEventsService';
 import EventFilterService from '../services/EventFilterService';
 import { Event, Odds } from '../models';
+import { verifyJWS } from '../middlewares/verifyJWS';
 
 const router: Router = express.Router();
+
+// Aplicar middleware JWS a TODAS las rutas /internal/*
+console.log('🔐 [Internal Routes] Aplicando middleware verifyJWS a todas las rutas /internal/*');
+router.use(verifyJWS);
 
 // Instanciar services
 const placeBetService = new PlaceBetService();

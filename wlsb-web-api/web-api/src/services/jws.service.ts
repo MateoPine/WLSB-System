@@ -95,16 +95,17 @@ class JWSService {
       timestamp: Date.now()
     };
 
+    // @ts-ignore - keyid es válido pero no está en los tipos
     const jws = jwt.sign(
       payload,
       this.privateKey,
       {
         algorithm: 'RS256',
-        keyid: this.keyId,
         issuer: 'wlsb-web-api',
         audience: options.audience || 'wlsb-core',
         expiresIn: options.expiresIn || '2m', // 2 minutos por defecto
-        jwtid: uuidv4() // Anti-replay: JTI único
+        jwtid: uuidv4(), // Anti-replay: JTI único
+        keyid: this.keyId
       }
     );
 

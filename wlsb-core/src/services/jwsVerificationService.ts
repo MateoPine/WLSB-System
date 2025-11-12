@@ -5,71 +5,88 @@ interface JWKSResponse {
   keys: jose.JWK[];
 }
 
+interface JWKSCache {
+  keys: jose.JWK[];
+  expiry: number;
+}
+
+type IssuerType = 'web-api' | 'lso-adapter';
+
 /**
- * Servicio para verificar firmas JWS del LSO Adapter
+ * Servicio para verificar firmas JWS de múltiples emisores
+ * Soporta: Web API y LSO Adapter
  */
 export class JWSVerificationService {
-  private jwksCache: jose.JWK[] | null = null;
-  private cacheExpiry: number = 0;
+  private jwksCaches: Map<IssuerType, JWKSCache> = new Map();
   private cacheTTL: number = 3600000; // 1 hora en ms
 
-  private adapterUrl: string;
+  private issuerUrls: Record<IssuerType, string>;
 
   constructor() {
-    this.adapterUrl = process.env.LSO_ADAPTER_URL || 'http://localhost:3001';
+    this.issuerUrls = {
+      'web-api': process.env.WEB_API_JWKS_URL || 'http://web-api:3000/.well-known/jwks.json',
+      'lso-adapter': process.env.LSO_ADAPTER_JWKS_URL || 'http://lso-adapter:3002/.well-known/jwks.json',
+    };
   }
 
   /**
-   * Obtiene JWKS del Adapter (con cache)
+   * Obtiene JWKS del emisor especificado (con cache)
    */
-  private async fetchJWKS(): Promise<jose.JWK[]> {
+  private async fetchJWKS(issuer: IssuerType): Promise<jose.JWK[]> {
     const now = Date.now();
+    const cached = this.jwksCaches.get(issuer);
 
     // Usar cache si no ha expirado
-    if (this.jwksCache && now < this.cacheExpiry) {
-      return this.jwksCache;
+    if (cached && now < cached.expiry) {
+      return cached.keys;
     }
 
-    console.log('🔑 Fetching JWKS del Adapter...');
+    console.log(`🔑 Fetching JWKS de ${issuer}...`);
 
     try {
-      const response = await axios.get<JWKSResponse>(
-        `${this.adapterUrl}/.well-known/jwks.json`,
-        {
-          timeout: 5000,
-        }
-      );
+      const url = this.issuerUrls[issuer];
+      const response = await axios.get<JWKSResponse>(url, {
+        timeout: 5000,
+      });
 
-      this.jwksCache = response.data.keys;
-      this.cacheExpiry = now + this.cacheTTL;
+      const cache: JWKSCache = {
+        keys: response.data.keys,
+        expiry: now + this.cacheTTL,
+      };
 
-      console.log(`✅ JWKS obtenido (${this.jwksCache.length} keys)`);
+      this.jwksCaches.set(issuer, cache);
 
-      return this.jwksCache;
+      console.log(`✅ JWKS obtenido de ${issuer} (${cache.keys.length} keys)`);
+
+      return cache.keys;
     } catch (error) {
-      console.error('❌ Error fetching JWKS:', error);
-      throw new Error('Failed to fetch JWKS from Adapter');
+      console.error(`❌ Error fetching JWKS de ${issuer}:`, error);
+      throw new Error(`Failed to fetch JWKS from ${issuer}`);
     }
   }
 
   /**
-   * Verifica un JWS y retorna el payload
+   * Verifica un JWS del emisor especificado
    */
-  async verify(jws: string): Promise<{
+  async verify(
+    jws: string,
+    issuer: IssuerType
+  ): Promise<{
     valid: boolean;
     payload: any;
     jti?: string;
+    userId?: string;
     error?: string;
   }> {
     try {
-      // Obtener JWKS
-      const jwks = await this.fetchJWKS();
+      // Obtener JWKS del emisor
+      const jwks = await this.fetchJWKS(issuer);
 
       if (jwks.length === 0) {
         return {
           valid: false,
           payload: null,
-          error: 'No keys available in JWKS',
+          error: `No keys available in JWKS for ${issuer}`,
         };
       }
 
@@ -83,12 +100,13 @@ export class JWSVerificationService {
             algorithms: ['RS256'],
           });
 
-          console.log('✅ JWS verificado exitosamente');
+          console.log(`✅ JWS verificado exitosamente de ${issuer}`);
 
           return {
             valid: true,
             payload,
             jti: payload.jti as string,
+            userId: payload.userId as string,
           };
         } catch (error) {
           lastError = error as Error;
@@ -103,7 +121,7 @@ export class JWSVerificationService {
         error: lastError?.message || 'JWS verification failed',
       };
     } catch (error) {
-      console.error('❌ Error verificando JWS:', error);
+      console.error(`❌ Error verificando JWS de ${issuer}:`, error);
       return {
         valid: false,
         payload: null,
@@ -115,10 +133,14 @@ export class JWSVerificationService {
   /**
    * Limpia el cache de JWKS (útil para testing o force refresh)
    */
-  clearCache(): void {
-    this.jwksCache = null;
-    this.cacheExpiry = 0;
-    console.log('🗑️  JWKS cache limpiado');
+  clearCache(issuer?: IssuerType): void {
+    if (issuer) {
+      this.jwksCaches.delete(issuer);
+      console.log(`🗑️  JWKS cache limpiado para ${issuer}`);
+    } else {
+      this.jwksCaches.clear();
+      console.log('🗑️  JWKS cache limpiado (todos los emisores)');
+    }
   }
 
   /**
@@ -126,7 +148,9 @@ export class JWSVerificationService {
    */
   async ping(): Promise<boolean> {
     try {
-      await this.fetchJWKS();
+      // Verificar ambos emisores
+      await this.fetchJWKS('web-api');
+      await this.fetchJWKS('lso-adapter');
       return true;
     } catch {
       return false;

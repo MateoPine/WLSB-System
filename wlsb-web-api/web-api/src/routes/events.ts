@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import axios from 'axios';
+import jwsService from '../services/jws.service';
 
 const router = Router();
 
@@ -12,13 +13,23 @@ router.get('/events', async (_req: Request, res: Response) => {
   try {
     const coreUrl = process.env.CORE_API_URL || 'http://localhost:3001';
     
-    // TODO: En Sprint 2 Día 6 se agregará firma JWS aquí
-    // Por ahora, request directo HTTP sin JWS
+    // Sprint 2 Día 6: Firmar request con JWS
+    const jws = jwsService.signRequestToCore(
+      { action: 'list_events' },
+      'system' // userId para requests del sistema
+    );
+
+    // Enviar request con JWS en Authorization header
     const response = await axios.get(`${coreUrl}/internal/events`, {
+      headers: {
+        'Authorization': `Bearer ${jws}`
+      },
       timeout: 5000
     });
 
-    const events = response.data;
+    // Core devuelve { success: true, count, events: [...] }
+    const coreResponse = response.data;
+    const events = coreResponse.events || [];
 
     // Separar eventos según estado (REQ3)
     const now = new Date();
