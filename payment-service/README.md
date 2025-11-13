@@ -223,6 +223,6 @@ curl -X POST http://localhost:3000/dev/payment/mock-token \
 1. ✅ Payment Service creado y funcionando
 2. ✅ Web API integrado con Payment Service
 3. ✅ Core integrado con Payment Service
-4. ⏳ Tests end-to-end de carga de wallet
-5. ⏳ Documentación de API completa
-6. ⏳ Eliminación de código legacy (payment.adapter.mock.ts, MockPaymentAdapter.ts)
+4. ✅ Tests end-to-end de carga de wallet
+5. ✅ Documentación de API completa
+6. ✅ Eliminación de código legacy (payment.adapter.mock.ts, MockPaymentAdapter.ts, dependencies.ts)
