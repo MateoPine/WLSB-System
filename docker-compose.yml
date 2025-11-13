@@ -131,7 +131,7 @@ services:
       
       # JWS Verification - JWKS URLs (Sprint 2 Día 7)
       WEB_API_JWKS_URL: http://web-api:3000/.well-known/jwks.json
-      LSO_ADAPTER_JWKS_URL: http://lso-adapter:3002/.well-known/jwks.json
+      LSO_ADAPTER_JWKS_URL: http://lso-adapter:3003/.well-known/jwks.json
       
       # Payment Provider (Sprint 2 Día 8)
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
@@ -194,6 +194,9 @@ services:
       
       # Payment Service
       PAYMENT_SERVICE_URL: http://payment-service:3005
+      
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
       
     ports:
       - "3000:3000"

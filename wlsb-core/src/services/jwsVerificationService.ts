@@ -25,7 +25,7 @@ export class JWSVerificationService {
   constructor() {
     this.issuerUrls = {
       'web-api': process.env.WEB_API_JWKS_URL || 'http://web-api:3000/.well-known/jwks.json',
-      'lso-adapter': process.env.LSO_ADAPTER_JWKS_URL || 'http://lso-adapter:3002/.well-known/jwks.json',
+      'lso-adapter': process.env.LSO_ADAPTER_JWKS_URL || 'http://lso-adapter:3003/.well-known/jwks.json',
     };
   }
 

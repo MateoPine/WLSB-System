@@ -6,6 +6,7 @@ import { ListEventsService } from '../services/ListEventsService';
 import EventFilterService from '../services/EventFilterService';
 import { Event, Odds } from '../models';
 import { verifyJWS } from '../middlewares/verifyJWS';
+import UserRepository from '../repositories/UserRepository';
 
 const router: Router = express.Router();
 
@@ -174,6 +175,67 @@ router.get('/metrics', async (_req: Request, res: Response) => {
   } catch (error) {
     console.error('[Metrics] Error:', (error as Error).message);
     res.status(500).json({
+      success: false,
+      error: (error as Error).message
+    });
+  }
+});
+
+/**
+ * POST /internal/users
+ * Crea o busca un usuario (usado por OAuth)
+ */
+router.post('/users', async (req: Request, res: Response) => {
+  try {
+    const { email, externalId, role } = req.body;
+
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        error: 'Email is required'
+      });
+    }
+
+    // Buscar usuario existente
+    let user = await UserRepository.findByEmail(email);
+    
+    // Si no existe, crear nuevo usuario con wallet
+    if (!user) {
+      user = await UserRepository.create({
+        email,
+        externalId,
+        role: role || 'player'
+      });
+      console.log(`[Internal API] Created new user: ${email} with wallet`);
+      
+      // Re-fetch para obtener el wallet incluido
+      user = await UserRepository.findByEmail(email);
+      if (!user) {
+        throw new Error('User was created but could not be retrieved');
+      }
+    } else {
+      console.log(`[Internal API] Found existing user: ${email}`);
+    }
+
+    // El wallet viene incluido desde UserRepository.findByEmail
+    const wallet = user.wallet;
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        userId: user.id,
+        email: user.email,
+        role: user.role,
+        wallet: wallet ? {
+          id: wallet.id,
+          balance: parseFloat(wallet.balance.toString())
+        } : null
+      }
+    });
+
+  } catch (error) {
+    console.error('[Internal API] Error creating/finding user:', (error as Error).message);
+    return res.status(500).json({
       success: false,
       error: (error as Error).message
     });
