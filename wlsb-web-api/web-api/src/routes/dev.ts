@@ -5,8 +5,7 @@
  */
 
 import { Router, Request, Response } from 'express';
-import paymentAdapter from '../services/payment.adapter.mock';
-import redisClient from '../config/redis';
+import paymentClient from '../clients/payment.client';
 
 const router = Router();
 
@@ -60,27 +59,17 @@ router.post('/dev/payment/mock-token', async (req: Request, res: Response) => {
 
     // Generar token
     try {
-      const token = paymentAdapter.generateMockToken(cardNumber, expiryMonth, expiryYear);
-
-      // Guardar token en Redis para validación en el Core (Sprint 2 Día 8)
-      const redisKey = `payment:token:${token.token}`;
-      const tokenData = JSON.stringify({
-        cardLast4: token.cardLast4,
-        brand: token.brand,
-        createdAt: token.createdAt,
-        expiresAt: token.expiresAt
-      });
+      // CVV is required by Payment Service but not used in storage
+      const cvv = req.body.cvv || '123'; // Default for testing
       
-      // TTL: 1 hora (3600 segundos)
-      const redis = redisClient.getClient();
-      await redis.setex(redisKey, 3600, tokenData);
+      const token = await paymentClient.generateToken(cardNumber, expiryMonth, expiryYear, cvv);
 
       console.log(JSON.stringify({
         type: 'dev',
         action: 'generate_payment_token',
         cardLast4: token.cardLast4,
         brand: token.brand,
-        redisKey,
+        redisKey: `payment:token:${token.token}`,
         requestId: (req as any).requestId,
         timestamp: new Date().toISOString()
       }));

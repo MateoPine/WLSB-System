@@ -3,7 +3,7 @@ import WalletRepository from '../repositories/WalletRepository';
 import OutboxRepository from '../repositories/OutboxRepository';
 import { ILoadWalletOutput } from '../types/dtos';
 import auditPayloadBuilder from '../builders/auditPayloadBuilder';
-import { paymentAdapter } from '../config/dependencies';
+import paymentClient from '../clients/payment.client';
 
 /**
  * Service para cargar saldo a wallet
@@ -15,10 +15,10 @@ class LoadWalletService {
     // Validaciones de entrada
     this.validateInput(amount, paymentToken);
     
-    // Procesar pago con el adapter (Stripe o Mock según configuración)
+    // Procesar pago con Payment Service
     console.log(`[LoadWallet] Processing payment for user ${userId}, amount: $${amount}`);
     
-    const paymentResult = await paymentAdapter.charge(userId, amount, paymentToken);
+    const paymentResult = await paymentClient.charge(userId, amount, paymentToken);
     
     if (!paymentResult.success) {
       throw new Error('Payment processing failed');
