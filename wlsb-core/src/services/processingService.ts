@@ -126,6 +126,8 @@ export class ProcessingService {
   async processOdds(odd: InternalOdds): Promise<{
     success: boolean;
     error?: string;
+    skipped?: boolean;
+    reason?: string;
   }> {
     // Usar distributed lock para prevenir race conditions
     const lockResource = `event:${odd.eventId}:odds`;
@@ -146,6 +148,17 @@ export class ProcessingService {
           return {
             success: false,
             error: 'Event not found',
+          };
+        }
+
+        // 1.1. Verificar si el evento ya finalizó o fue cancelado
+        if (event.status === 'finished' || event.status === 'cancelled') {
+          console.warn(`🚫 Odds rechazados para evento ${odd.eventId}: Estado=${event.status}. El evento ya no acepta actualizaciones.`);
+          await transaction.rollback();
+          return {
+            success: true,  // No es un error, simplemente se ignora
+            skipped: true,
+            reason: `Event status is ${event.status}`,
           };
         }
 

@@ -26,6 +26,10 @@ export class NotificationService {
           await this.sendWeeklyReport(data);
           break;
 
+        case MessageType.PROFITABILITY_REPORT:
+          await this.sendProfitabilityReport(data);
+          break;
+
         case 'notification.bet.placed':
           await this.sendBetPlacedNotification(data);
           break;
@@ -79,6 +83,14 @@ export class NotificationService {
   private async sendWalletLoadedNotification(data: NotificationData): Promise<void> {
     console.log('[NotificationService] Sending wallet loaded notification...');
     await this.sendToAllAdapters('wallet_loaded', data);
+  }
+
+  /**
+   * Send profitability report notification
+   */
+  private async sendProfitabilityReport(data: NotificationData): Promise<void> {
+    console.log('[NotificationService] Sending profitability report...');
+    await this.sendToAllAdapters('profitability_report', data);
   }
 
   /**

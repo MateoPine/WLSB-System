@@ -3,6 +3,7 @@ import { PlaceBetService } from '../services/PlaceBetService';
 import { GetBalanceService } from '../services/GetBalanceService';
 import { LoadWalletService } from '../services/LoadWalletService';
 import { ListEventsService } from '../services/ListEventsService';
+import { SetResultService } from '../services/SetResultService';
 import EventFilterService from '../services/EventFilterService';
 import { Event, Odds } from '../models';
 import { verifyJWS } from '../middlewares/verifyJWS';
@@ -19,6 +20,7 @@ const placeBetService = new PlaceBetService();
 const getBalanceService = new GetBalanceService();
 const loadWalletService = new LoadWalletService();
 const listEventsService = new ListEventsService();
+const setResultService = new SetResultService();
 
 /**
  * POST /internal/bets
@@ -198,7 +200,7 @@ router.post('/users', async (req: Request, res: Response) => {
 
     // Buscar usuario existente
     let user = await UserRepository.findByEmail(email);
-    
+
     // Si no existe, crear nuevo usuario con wallet
     if (!user) {
       user = await UserRepository.create({
@@ -207,7 +209,7 @@ router.post('/users', async (req: Request, res: Response) => {
         role: role || 'player'
       });
       console.log(`[Internal API] Created new user: ${email} with wallet`);
-      
+
       // Re-fetch para obtener el wallet incluido
       user = await UserRepository.findByEmail(email);
       if (!user) {
@@ -236,6 +238,51 @@ router.post('/users', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('[Internal API] Error creating/finding user:', (error as Error).message);
     return res.status(500).json({
+      success: false,
+      error: (error as Error).message
+    });
+  }
+});
+
+/**
+ * POST /internal/events/result
+ *
+ * Establecer el resultado de un evento
+ * Body: { eventId, homeGoals, awayGoals }
+ *
+ * Responsabilidades:
+ * - Actualizar resultado del evento
+ * - Calcular ganadores
+ * - Pagar a ganadores
+ * - Calcular P&L del operador
+ */
+router.post('/events/result', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { eventId, homeGoals, awayGoals } = req.body;
+
+    // Validar campos requeridos
+    if (!eventId || homeGoals === undefined || awayGoals === undefined) {
+      res.status(400).json({
+        success: false,
+        error: 'Missing required fields: eventId, homeGoals, awayGoals'
+      });
+      return;
+    }
+
+    // Ejecutar servicio
+    const result = await setResultService.execute({
+      eventId,
+      homeGoals: parseInt(homeGoals),
+      awayGoals: parseInt(awayGoals)
+    });
+
+    console.log(`[SetResult] Event ${eventId} result set: ${homeGoals}-${awayGoals}. P&L: ${result.result.operatorProfitLoss}`);
+
+    res.status(200).json(result);
+
+  } catch (error) {
+    console.error('[SetResult] Error:', (error as Error).message);
+    res.status(400).json({
       success: false,
       error: (error as Error).message
     });

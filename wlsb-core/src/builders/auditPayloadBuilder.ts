@@ -66,6 +66,82 @@ class AuditPayloadBuilder {
       source: 'core'
     };
   }
+
+  /**
+   * Construye el payload para el evento audit.bet.won
+   */
+  buildBetWonPayload(data: {
+    betId: string;
+    userId: string;
+    eventId: string;
+    option: BetOption;
+    amount: number;
+    oddValue: number;
+    payout: number;
+    homeGoals: number;
+    awayGoals: number;
+    winningOption: BetOption;
+  }) {
+    return {
+      aggregateId: data.betId,
+      eventType: 'bet.won',
+      actor: {
+        id: data.userId,
+        role: 'bettor'
+      },
+      payload: {
+        betId: data.betId,
+        eventId: data.eventId,
+        option: data.option,
+        amount: data.amount,
+        oddValue: data.oddValue,
+        payout: data.payout,
+        result: {
+          home: data.homeGoals,
+          away: data.awayGoals,
+          winningOption: data.winningOption
+        }
+      },
+      source: 'core'
+    };
+  }
+
+  /**
+   * Construye el payload para el evento audit.bet.lost
+   */
+  buildBetLostPayload(data: {
+    betId: string;
+    userId: string;
+    eventId: string;
+    option: BetOption;
+    amount: number;
+    oddValue: number;
+    homeGoals: number;
+    awayGoals: number;
+    winningOption: BetOption;
+  }) {
+    return {
+      aggregateId: data.betId,
+      eventType: 'bet.lost',
+      actor: {
+        id: data.userId,
+        role: 'bettor'
+      },
+      payload: {
+        betId: data.betId,
+        eventId: data.eventId,
+        option: data.option,
+        amount: data.amount,
+        oddValue: data.oddValue,
+        result: {
+          home: data.homeGoals,
+          away: data.awayGoals,
+          winningOption: data.winningOption
+        }
+      },
+      source: 'core'
+    };
+  }
 }
 
 // Named export - mejor práctica en TypeScript
