@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
+import axios from 'axios';
 import jwtService from '../services/jwt.service';
 import sessionService from '../services/session.service';
+import jwsService from '../services/jws.service';
 import { authRateLimit } from '../middlewares/rateLimit';
 import { OAuth2CallbackRequest, AuthResponse } from '../types/auth.types';
 
@@ -41,22 +43,49 @@ router.post('/auth/external/callback', authRateLimit, async (req: Request, res: 
       external_id: code // ID del usuario en el sistema externo
     };
 
-    // Crear o buscar usuario en nuestro sistema
-    // Por ahora, generamos un userId nuevo (en producción, buscarías en DB)
-    const userId = uuidv4();
+    // Crear o buscar usuario en Core (con wallet automático)
+    const coreUrl = process.env.CORE_API_URL || 'http://localhost:3001';
+    const tempUserId = uuidv4(); // Temporal para firmar el JWS
+    
+    const jws = jwsService.signRequestToCore(
+      { 
+        email: mockUserInfo.email,
+        externalId: mockUserInfo.external_id,
+        role: 'bettor'
+      },
+      tempUserId // Usamos ID temporal ya que el usuario aún no existe
+    );
+
+    const userResponse = await axios.post(
+      `${coreUrl}/internal/users`,
+      {
+        email: mockUserInfo.email,
+        externalId: mockUserInfo.external_id,
+        role: 'bettor'
+      },
+      {
+        timeout: 5000,
+        headers: {
+          'Authorization': `Bearer ${jws}`,
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+
+    const { userId, email, role, wallet } = userResponse.data.data;
 
     // Generar JWT token
     const token = jwtService.generateToken({
       userId,
-      email: mockUserInfo.email,
-      role: 'bettor' // Los usuarios OAuth2 siempre son apostadores
+      email,
+      role
     });
 
     // Guardar sesión en Redis
     await sessionService.saveSession(userId, {
       userId,
-      email: mockUserInfo.email,
-      role: 'bettor',
+      email,
+      role,
       createdAt: new Date().toISOString()
     });
 
@@ -65,8 +94,9 @@ router.post('/auth/external/callback', authRateLimit, async (req: Request, res: 
       type: 'auth',
       action: 'oauth2_login',
       userId,
-      email: mockUserInfo.email,
+      email,
       provider: 'mock',
+      walletCreated: wallet ? true : false,
       requestId: req.requestId,
       timestamp: new Date().toISOString()
     }));

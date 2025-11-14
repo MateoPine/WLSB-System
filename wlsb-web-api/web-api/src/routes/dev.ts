@@ -5,7 +5,7 @@
  */
 
 import { Router, Request, Response } from 'express';
-import paymentAdapter from '../services/payment.adapter.mock';
+import paymentClient from '../clients/payment.client';
 
 const router = Router();
 
@@ -13,7 +13,7 @@ const router = Router();
  * POST /dev/payment/mock-token
  * Genera un token de pago mock para testing
  */
-router.post('/dev/payment/mock-token', (req: Request, res: Response) => {
+router.post('/dev/payment/mock-token', async (req: Request, res: Response) => {
   try {
     // Solo permitir en desarrollo
     if (process.env.NODE_ENV === 'production') {
@@ -59,13 +59,17 @@ router.post('/dev/payment/mock-token', (req: Request, res: Response) => {
 
     // Generar token
     try {
-      const token = paymentAdapter.generateMockToken(cardNumber, expiryMonth, expiryYear);
+      // CVV is required by Payment Service but not used in storage
+      const cvv = req.body.cvv || '123'; // Default for testing
+      
+      const token = await paymentClient.generateToken(cardNumber, expiryMonth, expiryYear, cvv);
 
       console.log(JSON.stringify({
         type: 'dev',
         action: 'generate_payment_token',
         cardLast4: token.cardLast4,
         brand: token.brand,
+        redisKey: `payment:token:${token.token}`,
         requestId: (req as any).requestId,
         timestamp: new Date().toISOString()
       }));

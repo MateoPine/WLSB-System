@@ -39,7 +39,7 @@ async function handleMessage(msg: ConsumeMessage): Promise<void> {
     
     // 1. Verificar firma JWS
     console.log('🔐 Verificando firma JWS...');
-    const verificationResult = await jwsVerificationService.verify(data.jws);
+    const verificationResult = await jwsVerificationService.verify(data.jws, 'lso-adapter');
     
     if (!verificationResult.valid) {
       console.error('❌ Firma JWS inválida:', verificationResult.error);

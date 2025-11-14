@@ -11,6 +11,10 @@ import authRouter from './routes/auth';
 import betsRouter from './routes/bets';
 import walletRouter from './routes/wallet';
 import devRouter from './routes/dev';
+import jwksRouter from './routes/jwks';
+import jwsService from './services/jws.service';
+import sseService from './services/sse.service';
+import rabbitmqService from './services/rabbitmq.service';
 
 // Cargar variables de entorno
 dotenv.config();
@@ -44,11 +48,12 @@ app.use(generalRateLimit);
 // Rutas
 // ===================================
 app.use(healthRouter);  // Monta las rutas directamente (el router ya define /health)
-app.use(eventsRouter);  // Monta las rutas directamente (el router ya define /events)
+app.use('/events', eventsRouter);  // Rutas de eventos (/events, /events/stream)
 app.use(authRouter);    // Rutas de autenticación (/auth/*)
 app.use(betsRouter);    // Rutas de apuestas (/bets)
 app.use(walletRouter);  // Rutas de wallet (/wallet/*)
 app.use(devRouter);     // Rutas de desarrollo (/dev/*) - Solo en dev/test
+app.use(jwksRouter);    // JWKS endpoint (/.well-known/jwks.json) - Sprint 2 Día 6
 
 // Ruta raíz
 app.get('/', (_req, res) => {
@@ -59,6 +64,7 @@ app.get('/', (_req, res) => {
     endpoints: {
       health: '/health',
       events: '/events',
+      eventsStream: 'GET /events/stream (SSE)',
       auth: {
         callback: 'POST /auth/external/callback',
         logout: 'POST /auth/logout',
@@ -98,11 +104,42 @@ async function startServer() {
     console.log('🔄 Connecting to Redis...');
     redisClient.connect();
     
+    // Inicializar JWS Service (Sprint 2 Día 6)
+    console.log('🔑 Initializing JWS Service...');
+    await jwsService.initialize();
+    
+    // Inicializar SSE Service (Sprint 2 Día 9)
+    const sseStats = sseService.getStats();
+    console.log(`🔌 SSE Service: READY (uptime: 0ms, clients: ${sseStats.totalClients})`);
+    
+    // Inicializar RabbitMQ Service (Sprint 2 Día 10)
+    console.log('🐰 Connecting to RabbitMQ...');
+    await rabbitmqService.connect();
+    
+    // Configurar consumer: odds.updated → broadcast SSE
+    await rabbitmqService.setupWebUpdatesConsumer(async (data) => {
+      const { eventId, odds } = data;
+      
+      console.log('[Server] 📢 Broadcasting odds update via SSE', {
+        eventId,
+        odds,
+        connectedClients: sseService.getStats().totalClients
+      });
+      
+      // Broadcast a todos los clientes SSE conectados
+      sseService.broadcast('odds-update', { eventId, odds });
+    });
+    
+    console.log(`🐰 RabbitMQ Service: READY (consumer: web.updates.queue)`);
+    
     // Iniciar servidor HTTP
     app.listen(PORT, () => {
       console.log(`✅ Web API running on port ${PORT}`);
       console.log(`📍 Environment: ${process.env.NODE_ENV || 'development'}`);
       console.log(`🔗 Core API URL: ${process.env.CORE_API_URL || 'http://localhost:3001'}`);
+      console.log(`🔐 JWS Signing: ${jwsService.isReady() ? 'ENABLED' : 'DISABLED'}`);
+      console.log(`🔌 SSE Service: ENABLED (heartbeat: 30s)`);
+      console.log(`🐰 RabbitMQ Consumer: ENABLED (queue: web.updates.queue)`);
     });
   } catch (error) {
     console.error('❌ Failed to start server:', error);
@@ -115,12 +152,16 @@ async function startServer() {
 // ===================================
 process.on('SIGTERM', async () => {
   console.log('📴 SIGTERM received, shutting down gracefully...');
+  sseService.disconnectAll(); // Desconectar clientes SSE
+  await rabbitmqService.close(); // Cerrar conexión RabbitMQ
   await redisClient.disconnect();
   process.exit(0);
 });
 
 process.on('SIGINT', async () => {
   console.log('📴 SIGINT received, shutting down gracefully...');
+  sseService.disconnectAll(); // Desconectar clientes SSE
+  await rabbitmqService.close(); // Cerrar conexión RabbitMQ
   await redisClient.disconnect();
   process.exit(0);
 });
