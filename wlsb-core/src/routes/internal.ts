@@ -4,6 +4,7 @@ import { GetBalanceService } from '../services/GetBalanceService';
 import { LoadWalletService } from '../services/LoadWalletService';
 import { ListEventsService } from '../services/ListEventsService';
 import { SetResultService } from '../services/SetResultService';
+import { FilterManagementService } from '../services/FilterManagementService';
 import EventFilterService from '../services/EventFilterService';
 import { Event, Odds } from '../models';
 import { verifyJWS } from '../middlewares/verifyJWS';
@@ -23,6 +24,7 @@ const getBalanceService = new GetBalanceService();
 const loadWalletService = new LoadWalletService();
 const listEventsService = new ListEventsService();
 const setResultService = new SetResultService();
+const filterManagementService = new FilterManagementService();
 
 /**
  * POST /internal/bets
@@ -295,6 +297,172 @@ router.post(
     });
   }
 });
+
+/**
+ * GET /internal/filters
+ *
+ * Listar filtros de eventos
+ * Query params:
+ *   - filterType: 'league' | 'sport' | 'country' (opcional)
+ *   - isActive: 'true' | 'false' (opcional)
+ */
+router.get('/filters', async (req: Request, res: Response) => {
+  try {
+    const { filterType, isActive } = req.query;
+
+    const result = await filterManagementService.list(
+      filterType as string | undefined,
+      isActive === 'true' ? true : isActive === 'false' ? false : undefined
+    );
+
+    res.json(result);
+
+  } catch (error) {
+    console.error('[ListFilters] Error:', (error as Error).message);
+    res.status(500).json({
+      success: false,
+      error: (error as Error).message
+    });
+  }
+});
+
+/**
+ * POST /internal/filters
+ *
+ * Crear un nuevo filtro de eventos
+ * Body: { filterType, filterValue, isActive? }
+ *
+ * Autorización: Solo FISCAL o ADMIN
+ */
+router.post(
+  '/filters',
+  authorizeRole(UserRole.FISCAL, UserRole.ADMIN),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { filterType, filterValue, isActive } = req.body;
+
+      // Validar campos requeridos
+      if (!filterType || !filterValue) {
+        res.status(400).json({
+          success: false,
+          error: 'Missing required fields: filterType, filterValue'
+        });
+        return;
+      }
+
+      const result = await filterManagementService.create(
+        { filterType, filterValue, isActive },
+        req.userId
+      );
+
+      if (!result.success) {
+        res.status(400).json(result);
+        return;
+      }
+
+      res.status(201).json(result);
+
+    } catch (error) {
+      console.error('[CreateFilter] Error:', (error as Error).message);
+      res.status(500).json({
+        success: false,
+        error: (error as Error).message
+      });
+    }
+  }
+);
+
+/**
+ * PUT /internal/filters/:id
+ *
+ * Actualizar un filtro existente
+ * Body: { filterValue?, isActive? }
+ *
+ * Autorización: Solo FISCAL o ADMIN
+ */
+router.put(
+  '/filters/:id',
+  authorizeRole(UserRole.FISCAL, UserRole.ADMIN),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id } = req.params;
+      const { filterValue, isActive } = req.body;
+
+      const filterId = parseInt(id);
+      if (isNaN(filterId)) {
+        res.status(400).json({
+          success: false,
+          error: 'Invalid filter ID'
+        });
+        return;
+      }
+
+      const result = await filterManagementService.update(
+        filterId,
+        { filterValue, isActive },
+        req.userId
+      );
+
+      if (!result.success) {
+        const statusCode = result.error?.includes('not found') ? 404 : 400;
+        res.status(statusCode).json(result);
+        return;
+      }
+
+      res.json(result);
+
+    } catch (error) {
+      console.error('[UpdateFilter] Error:', (error as Error).message);
+      res.status(500).json({
+        success: false,
+        error: (error as Error).message
+      });
+    }
+  }
+);
+
+/**
+ * DELETE /internal/filters/:id
+ *
+ * Eliminar (desactivar) un filtro
+ *
+ * Autorización: Solo FISCAL o ADMIN
+ */
+router.delete(
+  '/filters/:id',
+  authorizeRole(UserRole.FISCAL, UserRole.ADMIN),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id } = req.params;
+
+      const filterId = parseInt(id);
+      if (isNaN(filterId)) {
+        res.status(400).json({
+          success: false,
+          error: 'Invalid filter ID'
+        });
+        return;
+      }
+
+      const result = await filterManagementService.delete(filterId, req.userId);
+
+      if (!result.success) {
+        const statusCode = result.error?.includes('not found') ? 404 : 400;
+        res.status(statusCode).json(result);
+        return;
+      }
+
+      res.json(result);
+
+    } catch (error) {
+      console.error('[DeleteFilter] Error:', (error as Error).message);
+      res.status(500).json({
+        success: false,
+        error: (error as Error).message
+      });
+    }
+  }
+);
 
 /**
  * Helper para formatear uptime
