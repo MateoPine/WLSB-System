@@ -7,6 +7,8 @@ import { SetResultService } from '../services/SetResultService';
 import EventFilterService from '../services/EventFilterService';
 import { Event, Odds } from '../models';
 import { verifyJWS } from '../middlewares/verifyJWS';
+import { authorizeRole } from '../middlewares/authorizeRole';
+import { UserRole } from '../types';
 import UserRepository from '../repositories/UserRepository';
 
 const router: Router = express.Router();
@@ -255,8 +257,13 @@ router.post('/users', async (req: Request, res: Response) => {
  * - Calcular ganadores
  * - Pagar a ganadores
  * - Calcular P&L del operador
+ *
+ * Autorización: Solo usuarios con rol FISCAL o ADMIN
  */
-router.post('/events/result', async (req: Request, res: Response): Promise<void> => {
+router.post(
+  '/events/result',
+  authorizeRole(UserRole.FISCAL, UserRole.ADMIN),
+  async (req: Request, res: Response): Promise<void> => {
   try {
     const { eventId, homeGoals, awayGoals } = req.body;
 
