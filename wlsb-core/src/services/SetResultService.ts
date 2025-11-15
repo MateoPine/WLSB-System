@@ -5,84 +5,56 @@ import WalletRepository from '../repositories/WalletRepository';
 import OutboxRepository from '../repositories/OutboxRepository';
 import { BetOption, EventStatus } from '../types';
 import auditPayloadBuilder from '../builders/auditPayloadBuilder';
+import { SetResultInput, SetResultOutput } from '../types/dtos/setResult.dto';
 
 /**
- * Input para establecer resultado de un evento
- */
-interface SetResultInput {
-  eventId: string;
-  homeGoals: number;
-  awayGoals: number;
-}
-
-/**
- * Output del servicio SetResult
- */
-interface SetResultOutput {
-  success: boolean;
-  message: string;
-  result: {
-    eventId: string;
-    homeGoals: number;
-    awayGoals: number;
-    winningOption: BetOption;
-    totalBets: number;
-    winningBets: number;
-    losingBets: number;
-    totalStaked: number;
-    totalPaidOut: number;
-    operatorProfitLoss: number;
-  };
-}
-
-/**
- * Service para establecer el resultado de un evento
- * Responsabilidades:
- * - Actualizar resultado del evento
- * - Calcular ganadores
- * - Pagar a ganadores (actualizar wallets)
- * - Calcular P&L del operador
- * - Publicar eventos de auditoría
+ * Service to set the result of an event
+ * Responsibilities:
+ * - Update event result
+ * - Calculate winners
+ * - Pay winners (update wallets)
+ * - Calculate operator P&L
+ * - Publish audit events
  */
 class SetResultService {
 
   async execute(input: SetResultInput): Promise<SetResultOutput> {
-    // Validar entrada
+    // Validate input
     this.validateInput(input);
 
     const { eventId, homeGoals, awayGoals } = input;
 
-    // Determinar opción ganadora basada en el resultado
+    // Determine winning option based on the result
     const winningOption = this.determineWinningOption(homeGoals, awayGoals);
 
-    // Inicializar métricas
+    // Initialize metrics
     let totalBets = 0;
     let winningBets = 0;
     let losingBets = 0;
     let totalStaked = 0;
     let totalPaidOut = 0;
 
-    // Ejecutar todo en una transacción ACID
+    // Execute everything in an ACID transaction
     await sequelize.transaction(async (t) => {
-      // 1. Verificar que el evento existe y está en estado válido
+      // 1. Verify that the event exists and is in a valid state
       const event = await EventRepository.findById(eventId);
       if (!event) {
         throw new Error('Event not found');
       }
 
-      // Permitir establecer resultado si está LIVE o FINISHED (para correcciones)
+      // Allow setting result if LIVE or FINISHED (for corrections)
       if (event.status !== EventStatus.LIVE && event.status !== EventStatus.FINISHED) {
         throw new Error(`Cannot set result for event with status: ${event.status}`);
       }
 
-      // 2. Actualizar resultado del evento
+      // 2. Update event result
       await EventRepository.setResult(eventId, homeGoals, awayGoals, t);
 
-      // 3. Obtener todas las apuestas pendientes del evento
+      // 3. Get all pending bets for the event
       const pendingBets = await BetRepository.findPendingBetsByEvent(eventId);
       totalBets = pendingBets.length;
 
-      // 4. Procesar cada apuesta (calcular ganadores y actualizar wallets)
+      // 4. Process each bet (calculate winners and update wallets)
       for (const bet of pendingBets) {
         const betAmount = parseFloat(bet.amount.toString());
         const potentialWin = parseFloat(bet.potential_win.toString());
@@ -90,17 +62,17 @@ class SetResultService {
         totalStaked += betAmount;
 
         if (bet.option === winningOption) {
-          // Apuesta ganadora
+          // Winning bet
           winningBets++;
           totalPaidOut += potentialWin;
 
-          // Actualizar status de la apuesta a 'won'
+          // Update bet status to 'won'
           await BetRepository.updateStatus(bet.id, 'won', t);
 
-          // Pagar al ganador: incrementar wallet con potential_win
+          // Pay winner: increment wallet with potential_win
           await WalletRepository.incrementBalance(bet.user_id, potentialWin, t);
 
-          // Registrar en outbox para auditoría
+          // Register in outbox for audit
           await OutboxRepository.create({
             aggregateId: bet.id,
             eventType: 'audit.bet.won',
@@ -118,7 +90,7 @@ class SetResultService {
             })
           }, t);
 
-          // Notificación para el usuario
+          // Notification for the user
           await OutboxRepository.create({
             aggregateId: bet.id,
             eventType: 'notification.bet.won',
@@ -133,13 +105,13 @@ class SetResultService {
           }, t);
 
         } else {
-          // Apuesta perdedora
+          // Losing bet
           losingBets++;
 
-          // Actualizar status de la apuesta a 'lost'
+          // Update bet status to 'lost'
           await BetRepository.updateStatus(bet.id, 'lost', t);
 
-          // Registrar en outbox para auditoría
+          // Register in outbox for audit
           await OutboxRepository.create({
             aggregateId: bet.id,
             eventType: 'audit.bet.lost',
@@ -158,10 +130,10 @@ class SetResultService {
         }
       }
 
-      // 5. Calcular rentabilidad del operador (P&L)
+      // 5. Calculate operator profitability (P&L)
       const operatorProfitLoss = totalStaked - totalPaidOut;
 
-      // 6. Publicar evento de resultado establecido a outbox para auditoría
+      // 6. Publish result set event to outbox for audit
       await OutboxRepository.create({
         aggregateId: eventId,
         eventType: 'audit.result.set',
@@ -184,7 +156,7 @@ class SetResultService {
         }
       }, t);
 
-      // 7. Publicar reporte de rentabilidad a notification-service
+      // 7. Publish profitability report to notification-service
       await OutboxRepository.create({
         aggregateId: eventId,
         eventType: 'notification.profitability.report',
@@ -216,7 +188,7 @@ class SetResultService {
       }, t);
     });
 
-    // Retornar resultado con métricas
+    // Return result with metrics
     return {
       success: true,
       message: 'Event result set successfully',
@@ -236,7 +208,7 @@ class SetResultService {
   }
 
   /**
-   * Determina la opción ganadora basada en los goles
+   * Determine the winning option based on goals
    */
   private determineWinningOption(homeGoals: number, awayGoals: number): BetOption {
     if (homeGoals > awayGoals) {
@@ -249,7 +221,7 @@ class SetResultService {
   }
 
   /**
-   * Valida la entrada del servicio
+   * Validate service input
    */
   private validateInput(input: SetResultInput): void {
     const { eventId, homeGoals, awayGoals } = input;
