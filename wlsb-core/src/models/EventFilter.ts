@@ -3,7 +3,7 @@ import { sequelize } from '../config/database';
 
 export interface EventFilterAttributes {
   id: number;
-  filterType: 'league' | 'sport' | 'country';
+  filterType: 'league' | 'sport' | 'country' | 'odds_max_value' | 'odds_max_multiplication';
   filterValue: string;
   isActive: boolean;
   createdAt?: Date;
@@ -14,7 +14,7 @@ export interface EventFilterCreationAttributes extends Optional<EventFilterAttri
 
 export class EventFilter extends Model<EventFilterAttributes, EventFilterCreationAttributes> implements EventFilterAttributes {
   public id!: number;
-  public filterType!: 'league' | 'sport' | 'country';
+  public filterType!: 'league' | 'sport' | 'country' | 'odds_max_value' | 'odds_max_multiplication';
   public filterValue!: string;
   public isActive!: boolean;
   public readonly createdAt!: Date;
@@ -29,7 +29,7 @@ EventFilter.init(
       primaryKey: true,
     },
     filterType: {
-      type: DataTypes.ENUM('league', 'sport', 'country'),
+      type: DataTypes.ENUM('league', 'sport', 'country', 'odds_max_value', 'odds_max_multiplication'),
       allowNull: false,
       field: 'filter_type',
     },

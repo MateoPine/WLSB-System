@@ -112,6 +112,22 @@ export class ProcessingService {
     skipped?: boolean;
     reason?: string;
   }> {
+    // 0. Apply odds filters BEFORE processing (REQ7)
+    const passesOddsFilters = await EventFilterService.applyOddsFilters({
+      home: odd.home,
+      draw: odd.draw,
+      away: odd.away
+    });
+
+    if (!passesOddsFilters) {
+      console.log(`🚫 Odds rejected by filters for event: ${odd.eventId} (home=${odd.home}, draw=${odd.draw}, away=${odd.away})`);
+      return {
+        success: true,
+        skipped: true,
+        reason: 'Rejected by odds filters (exceeds configured thresholds)'
+      };
+    }
+
     const lockResource = `event:${odd.eventId}:odds`;
 
     const result = await this.lockService.withLock(lockResource, async () => {
