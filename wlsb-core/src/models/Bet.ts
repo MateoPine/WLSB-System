@@ -90,6 +90,8 @@ Bet.init({
   timestamps: false,
   indexes: [
     { fields: ['user_id', 'event_id'] },
+    { fields: ['user_id', 'status'] },
+    { fields: ['event_id', 'status'] },
     { fields: ['placed_at'] }
   ]
 });

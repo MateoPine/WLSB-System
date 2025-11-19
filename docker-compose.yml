@@ -476,12 +476,13 @@ services:
       LSO_ADAPTER_URL: http://lso-adapter:3003
       LSO_QUEUE_NAME: lso.incoming.queue
 
-      # Worker Configuration
-      PREFETCH_COUNT: 10
-      ANTI_REPLAY_TTL_SECONDS: 3600
-      LOCK_TTL_SECONDS: 10
-      LOCK_MAX_RETRIES: 50
+      # Worker Configuration (Performance Tuned - Sprint 17)
+      PREFETCH_COUNT: 5
+      ANTI_REPLAY_TTL_SECONDS: 1800
+      LOCK_TTL_SECONDS: 5
+      LOCK_MAX_RETRIES: 30
       OUTBOX_ENABLED: true
+      OUTBOX_INTERVAL_MS: 3000
     depends_on:
       mysql:
         condition: service_healthy
