@@ -145,8 +145,6 @@ services:
     # Puerto interno solo (Nginx hace el balanceo)
     expose:
       - "3001"
-    ports:
-      - "3001-3002:3001"
     depends_on:
       mysql:
         condition: service_healthy
