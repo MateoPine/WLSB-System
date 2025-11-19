@@ -100,50 +100,53 @@ services:
       - wlsb-network
 
   # ==========================================================
-  # Core Service - Business Logic + Domain
+  # Core Service - Business Logic + Domain (2 réplicas con PM2)
   # ==========================================================
   core:
     build:
       context: ./wlsb-core
       dockerfile: Dockerfile
-    container_name: wlsb-core
+    # No container_name para permitir réplicas
     restart: unless-stopped
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: 3001
-      
+
       # MySQL
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: ${MYSQL_USER:-wlsb_user}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wlsb_secret}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-wlsb_core}
-      
+
       # MongoDB
       MONGO_URL: mongodb://mongodb:27017/${MONGO_DATABASE:-wlsb_audit}
-      
+
       # RabbitMQ
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
-      
+
       # Redis
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      
+
       # JWS Verification - JWKS URLs (Sprint 2 Día 7)
       WEB_API_JWKS_URL: http://web-api:3000/.well-known/jwks.json
       LSO_ADAPTER_JWKS_URL: http://lso-adapter:3003/.well-known/jwks.json
-      
+
       # Payment Provider (Sprint 2 Día 8)
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
-      
+
       # Payment Service
       PAYMENT_SERVICE_URL: http://payment-service:3005
-      
+
       # JWT (shared secret with Web API)
       JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+    # Puerto interno solo (Nginx hace el balanceo)
+    expose:
+      - "3001"
     ports:
-      - "3001:3001"
+      - "3001-3002:3001"
     depends_on:
       mysql:
         condition: service_healthy
@@ -159,7 +162,14 @@ services:
       start_period: 120s
     networks:
       - wlsb-network
+    # Primero migrar, luego iniciar
     command: sh -c "npm run migrate && npm start"
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
 
   # ==========================================================
   # Web API - Gateway + Authentication + Cache
@@ -437,35 +447,35 @@ services:
       - wlsb-network
 
   # ==========================================================
-  # LSO Worker - Consumes from LSO Adapter Queue
+  # LSO Worker - Consumes from LSO Adapter Queue (2 réplicas × 2 PM2 workers = 4 total)
   # ==========================================================
   lso-worker:
     build:
       context: ./wlsb-core
       dockerfile: Dockerfile
-    container_name: lso-worker
+    # No container_name para permitir réplicas
     restart: unless-stopped
     environment:
       NODE_ENV: ${NODE_ENV:-production}
-      
+
       # MySQL
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_USER: ${MYSQL_USER:-wlsb_user}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wlsb_secret}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-wlsb_core}
-      
+
       # Redis (Anti-replay + Locks)
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      
+
       # RabbitMQ
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
-      
+
       # LSO Adapter
       LSO_ADAPTER_URL: http://lso-adapter:3003
       LSO_QUEUE_NAME: lso.incoming.queue
-      
+
       # Worker Configuration
       PREFETCH_COUNT: 10
       ANTI_REPLAY_TTL_SECONDS: 3600
@@ -483,7 +493,14 @@ services:
         condition: service_healthy
     networks:
       - wlsb-network
+    # Iniciar worker (RabbitMQ distribuye entre réplicas)
     command: sh -c "npm run migrate && npm run worker"
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
 
   # ==========================================================
   # Nginx - Reverse Proxy (Basic, no replicas yet)
