@@ -3,27 +3,35 @@ import { PlaceBetService } from '../services/PlaceBetService';
 import { GetBalanceService } from '../services/GetBalanceService';
 import { LoadWalletService } from '../services/LoadWalletService';
 import { ListEventsService } from '../services/ListEventsService';
+import { SetResultService } from '../services/SetResultService';
+import { FilterManagementService } from '../services/FilterManagementService';
+import { WeeklyReportService } from '../services/WeeklyReportService';
 import EventFilterService from '../services/EventFilterService';
 import { Event, Odds } from '../models';
 import { verifyJWS } from '../middlewares/verifyJWS';
+import { authorizeRole } from '../middlewares/authorizeRole';
+import { UserRole } from '../types';
 import UserRepository from '../repositories/UserRepository';
 
 const router: Router = express.Router();
 
-// Aplicar middleware JWS a TODAS las rutas /internal/*
-console.log('🔐 [Internal Routes] Aplicando middleware verifyJWS a todas las rutas /internal/*');
+// Apply JWS middleware to ALL /internal/* routes
+console.log('[Internal Routes] Applying verifyJWS middleware to all /internal/* routes');
 router.use(verifyJWS);
 
-// Instanciar services
+// Instantiate services
 const placeBetService = new PlaceBetService();
 const getBalanceService = new GetBalanceService();
 const loadWalletService = new LoadWalletService();
 const listEventsService = new ListEventsService();
+const setResultService = new SetResultService();
+const filterManagementService = new FilterManagementService();
+const weeklyReportService = new WeeklyReportService();
 
 /**
  * POST /internal/bets
  * 
- * Crear una apuesta
+ * Create a bet
  * Body: { userId, eventId, option, amount }
  */
 router.post('/bets', async (req: Request, res: Response): Promise<void> => {
@@ -53,7 +61,7 @@ router.post('/bets', async (req: Request, res: Response): Promise<void> => {
 /**
  * GET /internal/wallet/:email
  * 
- * Obtener balance de usuario por email
+ * Get user balance by email
  */
 router.get('/wallet/:email', async (req: Request, res: Response) => {
   try {
@@ -77,7 +85,7 @@ router.get('/wallet/:email', async (req: Request, res: Response) => {
 /**
  * POST /internal/wallet/load
  * 
- * Cargar dinero a wallet
+ * Load money into wallet
  * Body: { userId, amount, token }
  */
 router.post('/wallet/load', async (req: Request, res: Response): Promise<void> => {
@@ -106,9 +114,9 @@ router.post('/wallet/load', async (req: Request, res: Response): Promise<void> =
 /**
  * GET /internal/events
  * 
- * Listar eventos con sus odds
+ * List events with their odds
  * Query params:
- *   - status: 'live' | 'upcoming' | 'finished' (opcional)
+ *   - status: 'live' | 'upcoming' | 'finished' (optional)
  */
 router.get('/events', async (req: Request, res: Response) => {
   try {
@@ -132,20 +140,20 @@ router.get('/events', async (req: Request, res: Response) => {
 /**
  * GET /internal/metrics
  * 
- * Estadísticas del sistema LSO
+ * LSO system statistics
  */
 router.get('/metrics', async (_req: Request, res: Response) => {
   try {
     const startTime = process.uptime();
     
-    // 1. Obtener stats de filtros
+    // 1. Get filter stats
     const filterStats = await EventFilterService.getStats();
     
-    // 2. Contar eventos en BD
+    // 2. Count events in DB
     const totalEvents = await Event.count();
     const totalOdds = await Odds.count();
     
-    // 3. Stats por estado
+    // 3. Stats by status
     const eventsByStatus = {
       pending: await Event.count({ where: { status: 'pending' } }),
       live: await Event.count({ where: { status: 'live' } }),
@@ -183,7 +191,7 @@ router.get('/metrics', async (_req: Request, res: Response) => {
 
 /**
  * POST /internal/users
- * Crea o busca un usuario (usado por OAuth)
+ * Create or find a user (used by OAuth)
  */
 router.post('/users', async (req: Request, res: Response) => {
   try {
@@ -196,10 +204,10 @@ router.post('/users', async (req: Request, res: Response) => {
       });
     }
 
-    // Buscar usuario existente
+    // Find existing user
     let user = await UserRepository.findByEmail(email);
-    
-    // Si no existe, crear nuevo usuario con wallet
+
+    // If not found, create new user with wallet
     if (!user) {
       user = await UserRepository.create({
         email,
@@ -207,8 +215,8 @@ router.post('/users', async (req: Request, res: Response) => {
         role: role || 'player'
       });
       console.log(`[Internal API] Created new user: ${email} with wallet`);
-      
-      // Re-fetch para obtener el wallet incluido
+
+      // Re-fetch to get wallet included
       user = await UserRepository.findByEmail(email);
       if (!user) {
         throw new Error('User was created but could not be retrieved');
@@ -217,7 +225,7 @@ router.post('/users', async (req: Request, res: Response) => {
       console.log(`[Internal API] Found existing user: ${email}`);
     }
 
-    // El wallet viene incluido desde UserRepository.findByEmail
+    // Wallet comes included from UserRepository.findByEmail
     const wallet = user.wallet;
 
     return res.status(200).json({
@@ -243,7 +251,314 @@ router.post('/users', async (req: Request, res: Response) => {
 });
 
 /**
- * Helper para formatear uptime
+ * POST /internal/events/result
+ *
+ * Set the result of an event
+ * Body: { eventId, homeGoals, awayGoals }
+ *
+ * Responsibilities:
+ * - Update event result
+ * - Calculate winners
+ * - Pay winners
+ * - Calculate operator P&L
+ *
+ * Authorization: Only users with FISCAL or ADMIN role
+ */
+router.post(
+  '/events/result',
+  authorizeRole(UserRole.FISCAL, UserRole.ADMIN),
+  async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { eventId, homeGoals, awayGoals } = req.body;
+
+    // Validate required fields
+    if (!eventId || homeGoals === undefined || awayGoals === undefined) {
+      res.status(400).json({
+        success: false,
+        error: 'Missing required fields: eventId, homeGoals, awayGoals'
+      });
+      return;
+    }
+
+    // Execute service
+    const result = await setResultService.execute({
+      eventId,
+      homeGoals: parseInt(homeGoals),
+      awayGoals: parseInt(awayGoals)
+    });
+
+    console.log(`[SetResult] Event ${eventId} result set: ${homeGoals}-${awayGoals}. P&L: ${result.result.operatorProfitLoss}`);
+
+    res.status(200).json(result);
+
+  } catch (error) {
+    console.error('[SetResult] Error:', (error as Error).message);
+    res.status(400).json({
+      success: false,
+      error: (error as Error).message
+    });
+  }
+});
+
+/**
+ * GET /internal/filters
+ *
+ * List event filters
+ * Query params:
+ *   - filterType: 'league' | 'sport' | 'country' (optional)
+ *   - isActive: 'true' | 'false' (optional)
+ */
+router.get('/filters', async (req: Request, res: Response) => {
+  try {
+    const { filterType, isActive } = req.query;
+
+    const result = await filterManagementService.list(
+      filterType as string | undefined,
+      isActive === 'true' ? true : isActive === 'false' ? false : undefined
+    );
+
+    res.json(result);
+
+  } catch (error) {
+    console.error('[ListFilters] Error:', (error as Error).message);
+    res.status(500).json({
+      success: false,
+      error: (error as Error).message
+    });
+  }
+});
+
+/**
+ * POST /internal/filters
+ *
+ * Create a new event filter
+ * Body: { filterType, filterValue, isActive? }
+ *
+ * Authorization: Only FISCAL or ADMIN
+ */
+router.post(
+  '/filters',
+  authorizeRole(UserRole.FISCAL, UserRole.ADMIN),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { filterType, filterValue, isActive } = req.body;
+
+      // Validate required fields
+      if (!filterType || !filterValue) {
+        res.status(400).json({
+          success: false,
+          error: 'Missing required fields: filterType, filterValue'
+        });
+        return;
+      }
+
+      const result = await filterManagementService.create(
+        { filterType, filterValue, isActive },
+        req.userId
+      );
+
+      if (!result.success) {
+        res.status(400).json(result);
+        return;
+      }
+
+      res.status(201).json(result);
+
+    } catch (error) {
+      console.error('[CreateFilter] Error:', (error as Error).message);
+      res.status(500).json({
+        success: false,
+        error: (error as Error).message
+      });
+    }
+  }
+);
+
+/**
+ * PUT /internal/filters/:id
+ *
+ * Update an existing filter
+ * Body: { filterValue?, isActive? }
+ *
+ * Authorization: Only FISCAL or ADMIN
+ */
+router.put(
+  '/filters/:id',
+  authorizeRole(UserRole.FISCAL, UserRole.ADMIN),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id } = req.params;
+      const { filterValue, isActive } = req.body;
+
+      const filterId = parseInt(id);
+      if (isNaN(filterId)) {
+        res.status(400).json({
+          success: false,
+          error: 'Invalid filter ID'
+        });
+        return;
+      }
+
+      const result = await filterManagementService.update(
+        filterId,
+        { filterValue, isActive },
+        req.userId
+      );
+
+      if (!result.success) {
+        const statusCode = result.error?.includes('not found') ? 404 : 400;
+        res.status(statusCode).json(result);
+        return;
+      }
+
+      res.json(result);
+
+    } catch (error) {
+      console.error('[UpdateFilter] Error:', (error as Error).message);
+      res.status(500).json({
+        success: false,
+        error: (error as Error).message
+      });
+    }
+  }
+);
+
+/**
+ * DELETE /internal/filters/:id
+ *
+ * Delete (deactivate) a filter
+ *
+ * Authorization: Only FISCAL or ADMIN
+ */
+router.delete(
+  '/filters/:id',
+  authorizeRole(UserRole.FISCAL, UserRole.ADMIN),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { id } = req.params;
+
+      const filterId = parseInt(id);
+      if (isNaN(filterId)) {
+        res.status(400).json({
+          success: false,
+          error: 'Invalid filter ID'
+        });
+        return;
+      }
+
+      const result = await filterManagementService.delete(filterId, req.userId);
+
+      if (!result.success) {
+        const statusCode = result.error?.includes('not found') ? 404 : 400;
+        res.status(statusCode).json(result);
+        return;
+      }
+
+      res.json(result);
+
+    } catch (error) {
+      console.error('[DeleteFilter] Error:', (error as Error).message);
+      res.status(500).json({
+        success: false,
+        error: (error as Error).message
+      });
+    }
+  }
+);
+
+/**
+ * POST /internal/reports/weekly
+ *
+ * Generate weekly report with aggregated metrics
+ * Body: { weekStart?, weekEnd? }
+ *
+ * Authorization: Only ADMIN
+ */
+router.post(
+  '/reports/weekly',
+  authorizeRole(UserRole.ADMIN),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { weekStart, weekEnd } = req.body;
+
+      const result = await weeklyReportService.generateWeeklyReport(
+        {
+          weekStart: weekStart ? new Date(weekStart) : undefined,
+          weekEnd: weekEnd ? new Date(weekEnd) : undefined
+        },
+        req.userId!
+      );
+
+      if (!result.success) {
+        res.status(400).json(result);
+        return;
+      }
+
+      res.status(201).json(result);
+
+    } catch (error) {
+      console.error('[GenerateWeeklyReport] Error:', (error as Error).message);
+      res.status(500).json({
+        success: false,
+        error: (error as Error).message
+      });
+    }
+  }
+);
+
+/**
+ * GET /internal/reports/weekly
+ *
+ * List historical weekly reports
+ * Query params:
+ *   - limit: number of reports (default 10)
+ */
+router.get('/reports/weekly', async (req: Request, res: Response) => {
+  try {
+    const limit = req.query.limit ? parseInt(req.query.limit as string) : 10;
+
+    const result = await weeklyReportService.listReports(limit);
+
+    res.json(result);
+
+  } catch (error) {
+    console.error('[ListWeeklyReports] Error:', (error as Error).message);
+    res.status(500).json({
+      success: false,
+      error: (error as Error).message
+    });
+  }
+});
+
+/**
+ * GET /internal/reports/weekly/:id
+ *
+ * Get a specific report by ID
+ */
+router.get('/reports/weekly/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const result = await weeklyReportService.getReportById(id);
+
+    if (!result.success) {
+      res.status(404).json(result);
+      return;
+    }
+
+    res.json(result);
+
+  } catch (error) {
+    console.error('[GetWeeklyReport] Error:', (error as Error).message);
+    res.status(500).json({
+      success: false,
+      error: (error as Error).message
+    });
+  }
+});
+
+/**
+ * Helper to format uptime
  */
 function formatUptime(seconds: number): string {
   const hours = Math.floor(seconds / 3600);

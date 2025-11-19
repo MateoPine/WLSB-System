@@ -1,5 +1,5 @@
 import { WebClient } from '@slack/web-api';
-import { NotificationAdapter, NotificationData, EventReport, WeeklyReport } from '../types';
+import { NotificationAdapter, NotificationData, EventReport, WeeklyReport, ProfitabilityReport } from '../types';
 
 export class SlackAdapter implements NotificationAdapter {
   private client: WebClient;
@@ -40,6 +40,8 @@ export class SlackAdapter implements NotificationAdapter {
         await this.sendEventReport(data as EventReport);
       } else if (type === 'weekly_report') {
         await this.sendWeeklyReport(data as WeeklyReport);
+      } else if (type === 'profitability_report') {
+        await this.sendProfitabilityReport(data as ProfitabilityReport);
       } else if (type === 'bet_placed') {
         await this.sendBetPlacedNotification(data);
       } else if (type === 'wallet_loaded') {
@@ -201,6 +203,119 @@ export class SlackAdapter implements NotificationAdapter {
     });
 
     console.log(`[Slack] Weekly report sent for ${report.weekStart} - ${report.weekEnd}`);
+  }
+
+  /**
+   * Send Profitability Report notification
+   */
+  private async sendProfitabilityReport(report: ProfitabilityReport): Promise<void> {
+    const profitability = parseFloat(report.metrics.profitability.toString());
+    const profitMargin = parseFloat(report.metrics.profitMargin);
+
+    const profitEmoji = profitability >= 0 ? '💰' : '⚠️';
+    const profitColor = profitability >= 0 ? '#36a64f' : '#ff0000';
+    const trendEmoji = profitability >= 0 ? '📈' : '📉';
+
+    const blocks = [
+      {
+        type: 'header',
+        text: {
+          type: 'plain_text',
+          text: `${profitEmoji} Reporte de Rentabilidad`,
+          emoji: true,
+        },
+      },
+      {
+        type: 'section',
+        fields: [
+          {
+            type: 'mrkdwn',
+            text: `*Evento:*\n${report.event.homeTeam} vs ${report.event.awayTeam}`,
+          },
+          {
+            type: 'mrkdwn',
+            text: `*Liga:*\n${report.event.league}`,
+          },
+          {
+            type: 'mrkdwn',
+            text: `*Resultado:*\n${report.event.result.home} - ${report.event.result.away}`,
+          },
+          {
+            type: 'mrkdwn',
+            text: `*Ganador:*\n${report.event.winningOption.toUpperCase()}`,
+          },
+        ],
+      },
+      {
+        type: 'divider',
+      },
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `*📊 Estadísticas de Apuestas:*\n• Total de apuestas: ${report.metrics.totalBets}\n• Apuestas ganadoras: ${report.metrics.winningBets}\n• Apuestas perdedoras: ${report.metrics.losingBets}`,
+        },
+      },
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `*💵 Análisis Financiero:*\n• Monto total recibido: $${report.metrics.totalStaked.toFixed(2)}\n• Monto total pagado: $${report.metrics.totalPaidOut.toFixed(2)}`,
+        },
+      },
+      {
+        type: 'divider',
+      },
+      {
+        type: 'section',
+        fields: [
+          {
+            type: 'mrkdwn',
+            text: `*${trendEmoji} Rentabilidad:*\n${profitability >= 0 ? '+' : ''}$${profitability.toFixed(2)}`,
+          },
+          {
+            type: 'mrkdwn',
+            text: `*Margen:*\n${profitMargin >= 0 ? '+' : ''}${profitMargin}%`,
+          },
+        ],
+      },
+    ];
+
+    // Enviar al canal "rentabilidad"
+    await this.client.chat.postMessage({
+      channel: 'rentabilidad',
+      text: `Reporte de Rentabilidad: ${report.event.homeTeam} vs ${report.event.awayTeam}`,
+      blocks,
+      attachments: [
+        {
+          color: profitColor,
+          fields: [
+            {
+              title: 'Rentabilidad Neta',
+              value: `${profitability >= 0 ? '+' : ''}$${profitability.toFixed(2)}`,
+              short: true,
+            },
+            {
+              title: 'Margen de Ganancia',
+              value: `${profitMargin >= 0 ? '+' : ''}${profitMargin}%`,
+              short: true,
+            },
+            {
+              title: 'Total Apostado',
+              value: `$${report.metrics.totalStaked.toFixed(2)}`,
+              short: true,
+            },
+            {
+              title: 'Total Pagado',
+              value: `$${report.metrics.totalPaidOut.toFixed(2)}`,
+              short: true,
+            },
+          ],
+        },
+      ],
+    });
+
+    console.log(`[Slack] Profitability report sent for event ${report.event.id} to #rentabilidad`);
   }
 
   /**

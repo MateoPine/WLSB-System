@@ -6,9 +6,17 @@ export interface FilterableEvent {
   country?: string;
 }
 
+export interface FilterableOdds {
+  home: number;
+  draw: number;
+  away: number;
+}
+
 export class EventFilterService {
   private static instance: EventFilterService;
   private activeFilters: Map<string, Set<string>> = new Map();
+  private oddsMaxValue: number = 6; // Default value
+  private oddsMaxMultiplication: number = 20; // Default value
   private lastRefresh: Date = new Date(0);
   private readonly CACHE_TTL_MS = 60000; // 1 minuto
 
@@ -40,6 +48,20 @@ export class EventFilterService {
     this.activeFilters.clear();
     
     for (const filter of filters) {
+      // Handle odds configuration filters
+      if (filter.filterType === 'odds_max_value') {
+        this.oddsMaxValue = parseFloat(filter.filterValue);
+        console.log(`[EventFilterService] Loaded odds_max_value: ${this.oddsMaxValue}`);
+        continue;
+      }
+      
+      if (filter.filterType === 'odds_max_multiplication') {
+        this.oddsMaxMultiplication = parseFloat(filter.filterValue);
+        console.log(`[EventFilterService] Loaded odds_max_multiplication: ${this.oddsMaxMultiplication}`);
+        continue;
+      }
+
+      // Handle regular filters (league, sport, country)
       if (!this.activeFilters.has(filter.filterType)) {
         this.activeFilters.set(filter.filterType, new Set());
       }
@@ -52,6 +74,8 @@ export class EventFilterService {
       leagues: this.activeFilters.get('league')?.size || 0,
       sports: this.activeFilters.get('sport')?.size || 0,
       countries: this.activeFilters.get('country')?.size || 0,
+      oddsMaxValue: this.oddsMaxValue,
+      oddsMaxMultiplication: this.oddsMaxMultiplication
     });
   }
 
@@ -107,6 +131,36 @@ export class EventFilterService {
 
     // Debe pasar TODOS los criterios evaluados
     return checks.every(check => check === true);
+  }
+
+  /**
+   * Apply odds filters (REQ7):
+   * - Reject if any individual odd > configured max value (default 6)
+   * - Reject if multiplication of odds > configured max (default 20)
+   * 
+   * Configuration is loaded from database (event_filters table):
+   * - filterType: 'odds_max_value', filterValue: '6'
+   * - filterType: 'odds_max_multiplication', filterValue: '20'
+   */
+  public async applyOddsFilters(odds: FilterableOdds): Promise<boolean> {
+    await this.loadActiveFilters();
+
+    const { home, draw, away } = odds;
+
+    // 1. Check if any individual odd > configured max
+    if (home > this.oddsMaxValue || draw > this.oddsMaxValue || away > this.oddsMaxValue) {
+      console.log(`🚫 Odds rejected: Individual odd > ${this.oddsMaxValue} (home=${home}, draw=${draw}, away=${away})`);
+      return false;
+    }
+
+    // 2. Check if multiplication > configured max
+    const multiplication = home * draw * away;
+    if (multiplication > this.oddsMaxMultiplication) {
+      console.log(`🚫 Odds rejected: Multiplication > ${this.oddsMaxMultiplication} (${home} × ${draw} × ${away} = ${multiplication.toFixed(2)})`);
+      return false;
+    }
+
+    return true;
   }
 
   /**

@@ -2,30 +2,14 @@ import { Transaction } from 'sequelize';
 import { Event, Odds, Outbox } from '../models';
 import DistributedLockService from './distributedLockService';
 import EventFilterService from './EventFilterService';
+import ConcurrencyMetricsService from './ConcurrencyMetricsService';
 import { sequelize } from '../config/database';
-import { EventStatus } from '../types';
-
-interface InternalEvent {
-  id: string;
-  league: string;
-  homeTeam: string;
-  awayTeam: string;
-  startTime: string;
-  status: EventStatus;
-  sport?: string;
-  country?: string;
-}
-
-interface InternalOdds {
-  eventId: string;
-  home: number;
-  draw: number;
-  away: number;
-}
+import { retryWithBackoff, isOptimisticLockError, DEFAULT_RETRY_CONFIG } from '../utils/retryWithBackoff';
+import { InternalEvent } from '../types/dtos/InternalEvent';
+import { InternalOdds } from '../types/dtos/InternalOdds';
 
 /**
- * Servicio para procesar eventos y odds del LSO Adapter
- * Adaptado a los modelos de wlsb-core (snake_case, estructura existente)
+ * Service to process events and odds coming from the LSO Adapter
  */
 export class ProcessingService {
   private outboxEnabled: boolean;
@@ -37,14 +21,14 @@ export class ProcessingService {
   }
 
   /**
-   * Procesa un evento individual
+   * Process a single event
    */
   async processEvent(event: InternalEvent): Promise<{
     success: boolean;
     error?: string;
     filtered?: boolean;
   }> {
-    // 0. Aplicar filtros ANTES de procesar (REQ7)
+    // 0. Apply filters BEFORE processing (REQ7)
     const passesFilters = await EventFilterService.applyEventFilters({
       league: event.league,
       sport: event.sport,
@@ -54,7 +38,7 @@ export class ProcessingService {
     if (!passesFilters) {
       console.log(`🚫 Evento rechazado por filtros: ${event.id} (${event.homeTeam} vs ${event.awayTeam})`);
       return {
-        success: true, // No es un error, simplemente no pasó filtros
+        success: true,
         filtered: true,
       };
     }
@@ -62,7 +46,6 @@ export class ProcessingService {
     const transaction = await sequelize.transaction();
 
     try {
-      // 1. Verificar si el evento ya existe usando external_id (idempotencia)
       const existing = await Event.findOne({
         where: { external_id: event.id },
         transaction
@@ -72,11 +55,11 @@ export class ProcessingService {
         console.log(`⚠️  Evento ya existe con external_id: ${event.id}`);
         await transaction.rollback();
         return {
-          success: true, // No es error, simplemente ya existía
+          success: true,
         };
       }
 
-      // 2. Crear evento (adaptado a modelo wlsb-core)
+      // 2. Create event
       const created = await Event.create(
         {
           external_id: event.id,
@@ -91,7 +74,7 @@ export class ProcessingService {
 
       console.log(`✅ Evento creado: ${event.id} (${event.homeTeam} vs ${event.awayTeam})`);
 
-      // 3. Publicar a outbox (audit trail)
+      // 3. Publish to outbox
       if (this.outboxEnabled) {
         await this.publishToOutbox(
           {
@@ -121,20 +104,36 @@ export class ProcessingService {
   }
 
   /**
-   * Procesa odds individual con distributed lock
+   * Process a single odds update using a distributed lock
    */
   async processOdds(odd: InternalOdds): Promise<{
     success: boolean;
     error?: string;
+    skipped?: boolean;
+    reason?: string;
   }> {
-    // Usar distributed lock para prevenir race conditions
+    // 0. Apply odds filters BEFORE processing (REQ7)
+    const passesOddsFilters = await EventFilterService.applyOddsFilters({
+      home: odd.home,
+      draw: odd.draw,
+      away: odd.away
+    });
+
+    if (!passesOddsFilters) {
+      console.log(`🚫 Odds rejected by filters for event: ${odd.eventId} (home=${odd.home}, draw=${odd.draw}, away=${odd.away})`);
+      return {
+        success: true,
+        skipped: true,
+        reason: 'Rejected by odds filters (exceeds configured thresholds)'
+      };
+    }
+
     const lockResource = `event:${odd.eventId}:odds`;
 
     const result = await this.lockService.withLock(lockResource, async () => {
       const transaction = await sequelize.transaction();
 
       try {
-        // 1. Buscar el evento interno usando external_id
         const event = await Event.findOne({
           where: { external_id: odd.eventId },
           transaction
@@ -149,28 +148,95 @@ export class ProcessingService {
           };
         }
 
-        // 2. Buscar odd existente para este evento (modelo wlsb-core: un odd por evento)
+        if (event.status === 'finished' || event.status === 'cancelled') {
+          console.warn(`🚫 Odds rechazados para evento ${odd.eventId}: Estado=${event.status}. El evento ya no acepta actualizaciones.`);
+          await transaction.rollback();
+          return {
+            success: true,
+            skipped: true,
+            reason: `Event status is ${event.status}`,
+          };
+        }
+
+        // 2. Find existing odds for this event
         const existing = await Odds.findOne({
           where: { event_id: event.id },
           transaction,
         });
 
         if (existing) {
-          // Actualizar odd existente con versión optimista
-          await existing.update(
-            {
-              home: odd.home,
-              draw: odd.draw,
-              away: odd.away,
-              version: existing.version + 1,
-              updated_at: new Date(),
+          ConcurrencyMetricsService.recordUpdateAttempt();
+
+          const updateResult = await retryWithBackoff(
+            async () => {
+              const currentOdds = await Odds.findOne({
+                where: { event_id: event.id },
+                transaction
+              });
+
+              if (!currentOdds) {
+                throw new Error('Odds not found during update');
+              }
+
+              const [affectedRows] = await Odds.update(
+                {
+                  home: odd.home,
+                  draw: odd.draw,
+                  away: odd.away,
+                  version: currentOdds.version + 1,
+                  updated_at: new Date()
+                },
+                {
+                  where: {
+                    event_id: event.id,
+                    version: currentOdds.version
+                  },
+                  transaction
+                }
+              );
+
+              if (affectedRows === 0) {
+                ConcurrencyMetricsService.recordOptimisticLockConflict();
+                throw new Error('Stale data: odds were modified by another process');
+              }
+
+              return affectedRows;
             },
-            { transaction }
+            isOptimisticLockError,
+            DEFAULT_RETRY_CONFIG,
+            (attempt, error, delayMs) => {
+              console.warn(
+                `⚠️  Optimistic lock conflict for event ${odd.eventId}. ` +
+                `Retry ${attempt}/${DEFAULT_RETRY_CONFIG.maxRetries} after ${delayMs.toFixed(0)}ms. ` +
+                `Error: ${error.message}`
+              );
+            }
           );
 
-          console.log(`🔄 Odds actualizados para evento ${odd.eventId}: 1=${odd.home} X=${odd.draw} 2=${odd.away}`);
+          if (!updateResult.success) {
+            ConcurrencyMetricsService.recordFailedUpdate(true);
+            console.error(
+              `❌ Failed to update odds for event ${odd.eventId} after ${updateResult.attempts} attempts. ` +
+              `Error: ${updateResult.error?.message}`
+            );
+            await transaction.rollback();
+            return {
+              success: false,
+              error: updateResult.error?.message || 'Failed to update odds after retries'
+            };
+          }
 
-          // Publicar a outbox
+          ConcurrencyMetricsService.recordSuccessfulUpdate(updateResult.attempts);
+
+          if (updateResult.attempts > 1) {
+            console.log(
+              `🔄 Odds updated for event ${odd.eventId} after ${updateResult.attempts} attempts ` +
+              `(${updateResult.totalDelayMs.toFixed(0)}ms total delay): 1=${odd.home} X=${odd.draw} 2=${odd.away}`
+            );
+          } else {
+            console.log(`🔄 Odds updated for event ${odd.eventId}: 1=${odd.home} X=${odd.draw} 2=${odd.away}`);
+          }
+
           if (this.outboxEnabled) {
             await this.publishToOutbox(
               {
@@ -183,7 +249,6 @@ export class ProcessingService {
             );
           }
         } else {
-          // Crear nuevo odd
           const created = await Odds.create(
             {
               event_id: event.id,
@@ -194,9 +259,8 @@ export class ProcessingService {
             { transaction }
           );
 
-          console.log(`✅ Odds creados para evento ${odd.eventId}: 1=${odd.home} X=${odd.draw} 2=${odd.away}`);
+          console.log(`✅ Odds created for event ${odd.eventId}: 1=${odd.home} X=${odd.draw} 2=${odd.away}`);
 
-          // Publicar a outbox
           if (this.outboxEnabled) {
             await this.publishToOutbox(
               {
@@ -237,7 +301,7 @@ export class ProcessingService {
   }
 
   /**
-   * Procesa eventos en batch
+   * Process events in batch
    */
   async processEventsBatch(events: InternalEvent[]): Promise<{
     success: boolean;
@@ -264,7 +328,7 @@ export class ProcessingService {
   }
 
   /**
-   * Procesa odds en batch (con locks individuales)
+   * Process odds in batch (with individual locks)
    */
   async processOddsBatch(odds: InternalOdds[]): Promise<{
     success: boolean;
@@ -291,7 +355,7 @@ export class ProcessingService {
   }
 
   /**
-   * Publica evento a outbox para audit trail
+   * Publish an event to the outbox for audit trail
    */
   private async publishToOutbox(
     data: {
@@ -316,7 +380,7 @@ export class ProcessingService {
   }
 
   /**
-   * Obtiene estadísticas
+   * Get service statistics
    */
   async getStats() {
     const totalEvents = await Event.count();

@@ -31,13 +31,41 @@ export interface WeeklyReport {
   profitMargin: number; // percentage
 }
 
+// Profitability Report (per-event rentability report)
+export interface ProfitabilityReport {
+  event: {
+    id: string;
+    externalId: string;
+    homeTeam: string;
+    awayTeam: string;
+    league: string;
+    startTime: string; // ISO date
+    result: {
+      home: number;
+      away: number;
+    };
+    winningOption: string; // 'home' | 'draw' | 'away'
+  };
+  metrics: {
+    totalBets: number;
+    winningBets: number;
+    losingBets: number;
+    totalStaked: number;
+    totalPaidOut: number;
+    profitability: number;
+    profitMargin: string; // percentage as string (e.g., "25.00")
+  };
+  timestamp: string; // ISO date
+}
+
 // Generic notification data type
-export type NotificationData = EventReport | WeeklyReport;
+export type NotificationData = EventReport | WeeklyReport | ProfitabilityReport;
 
 // Message types from RabbitMQ
 export enum MessageType {
   RESULT_SET = 'result.set',
   WEEK_REPORT = 'week.report',
+  PROFITABILITY_REPORT = 'notification.profitability.report',
 }
 
 // RabbitMQ Message envelope
