@@ -251,6 +251,70 @@ router.post('/users', async (req: Request, res: Response) => {
 });
 
 /**
+ * POST /internal/users/validate
+ * Validate user credentials (for fiscal/admin login)
+ * Body: { email, password }
+ * 
+ * Returns user data if credentials are valid
+ * This endpoint is used by Web API for local authentication
+ */
+router.post('/users/validate', async (req: Request, res: Response) => {
+  try {
+    const { email, password } = req.body;
+
+    // Validate required fields
+    if (!email || !password) {
+      return res.status(400).json({
+        success: false,
+        error: 'Email and password are required'
+      });
+    }
+
+    // Find user by email
+    const user = await UserRepository.findByEmail(email);
+
+    if (!user) {
+      console.warn(`[ValidateUser] User not found: ${email}`);
+      return res.status(401).json({
+        success: false,
+        error: 'Invalid credentials'
+      });
+    }
+
+    // Verify password
+    // Note: This requires the User model to have a password field and validatePassword method
+    const isValidPassword = await user.validatePassword(password);
+
+    if (!isValidPassword) {
+      console.warn(`[ValidateUser] Invalid password for user: ${email}`);
+      return res.status(401).json({
+        success: false,
+        error: 'Invalid credentials'
+      });
+    }
+
+    // Credentials are valid
+    console.log(`[ValidateUser] ✅ User validated: ${email} (role: ${user.role})`);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        userId: user.id,
+        email: user.email,
+        role: user.role
+      }
+    });
+
+  } catch (error) {
+    console.error('[ValidateUser] Error:', (error as Error).message);
+    return res.status(500).json({
+      success: false,
+      error: 'Internal server error'
+    });
+  }
+});
+
+/**
  * POST /internal/events/result
  *
  * Set the result of an event

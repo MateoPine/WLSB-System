@@ -39,3 +39,23 @@ export interface AuthResponse {
   };
   expiresIn: string;
 }
+
+export interface FiscalLoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface ValidateUserRequest {
+  email: string;
+  password: string;
+}
+
+export interface ValidateUserResponse {
+  success: boolean;
+  data?: {
+    userId: string;
+    email: string;
+    role: 'bettor' | 'fiscal' | 'admin';
+  };
+  error?: string;
+}

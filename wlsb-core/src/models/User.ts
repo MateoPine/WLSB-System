@@ -2,21 +2,24 @@ import { DataTypes, Model, Optional } from 'sequelize';
 import { sequelize } from '../config/database';
 import { UserRole } from '../types';
 import Wallet from './Wallet';
+import bcrypt from 'bcrypt';
 
 interface UserAttributes {
   id: string;
   email: string;
   external_id: string | null;
+  password: string | null;
   role: UserRole;
   created_at: Date;
 }
 
-interface UserCreationAttributes extends Optional<UserAttributes, 'id' | 'created_at' | 'external_id' | 'role'> {}
+interface UserCreationAttributes extends Optional<UserAttributes, 'id' | 'created_at' | 'external_id' | 'password' | 'role'> {}
 
 class User extends Model<UserAttributes, UserCreationAttributes> implements UserAttributes {
   public id!: string;
   public email!: string;
   public external_id!: string | null;
+  public password!: string | null;
   public role!: UserRole;
   public created_at!: Date;
 
@@ -25,6 +28,26 @@ class User extends Model<UserAttributes, UserCreationAttributes> implements User
 
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
+
+  /**
+   * Validate password against stored hash
+   * Returns true if password matches, false otherwise
+   */
+  public async validatePassword(plainPassword: string): Promise<boolean> {
+    if (!this.password) {
+      return false;
+    }
+    return bcrypt.compare(plainPassword, this.password);
+  }
+
+  /**
+   * Static method to hash a password
+   * Used in seeders and user creation
+   */
+  public static async hashPassword(plainPassword: string): Promise<string> {
+    const saltRounds = 10;
+    return bcrypt.hash(plainPassword, saltRounds);
+  }
 }
 
 User.init({
@@ -45,6 +68,11 @@ User.init({
     type: DataTypes.STRING(255),
     allowNull: true,
     comment: 'ID from OAuth provider'
+  },
+  password: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
+    comment: 'Hashed password for local authentication (fiscal/admin users)'
   },
   role: {
     type: DataTypes.ENUM(UserRole.BETTOR, UserRole.FISCAL, UserRole.ADMIN),

@@ -5,9 +5,168 @@ import jwtService from '../services/jwt.service';
 import sessionService from '../services/session.service';
 import jwsService from '../services/jws.service';
 import { authRateLimit } from '../middlewares/rateLimit';
-import { OAuth2CallbackRequest, AuthResponse } from '../types/auth.types';
+import { OAuth2CallbackRequest, AuthResponse, FiscalLoginRequest } from '../types/auth.types';
 
 const router = Router();
+
+/**
+ * POST /auth/fiscal/login
+ * Login para usuarios fiscales y administradores
+ * Autenticación local con email + password
+ */
+router.post('/auth/fiscal/login', authRateLimit, async (req: Request, res: Response) => {
+  try {
+    const { email, password } = req.body as FiscalLoginRequest;
+
+    // Validar campos requeridos
+    if (!email || !password) {
+      res.status(400).json({
+        success: false,
+        error: 'Missing required fields',
+        message: 'Email and password are required',
+        timestamp: new Date().toISOString()
+      });
+      return;
+    }
+
+    // Validar formato de email básico
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      res.status(400).json({
+        success: false,
+        error: 'Invalid email format',
+        timestamp: new Date().toISOString()
+      });
+      return;
+    }
+
+    // Validar credenciales con Core
+    const coreUrl = process.env.CORE_API_URL || 'http://localhost:3001';
+    const tempUserId = uuidv4(); // Temporal para firmar el JWS
+    
+    const jws = jwsService.signRequestToCore(
+      { email, password },
+      tempUserId
+    );
+
+    let coreResponse;
+    try {
+      coreResponse = await axios.post(
+        `${coreUrl}/internal/users/validate`,
+        { email, password },
+        {
+          timeout: 5000,
+          headers: {
+            'Authorization': `Bearer ${jws}`,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+    } catch (error: any) {
+      if (error.response?.status === 401) {
+        // Credenciales inválidas
+        console.log(JSON.stringify({
+          type: 'auth',
+          action: 'fiscal_login_failed',
+          email,
+          reason: 'invalid_credentials',
+          requestId: req.requestId,
+          timestamp: new Date().toISOString()
+        }));
+
+        res.status(401).json({
+          success: false,
+          error: 'Invalid credentials',
+          message: 'Email or password is incorrect',
+          timestamp: new Date().toISOString()
+        });
+        return;
+      }
+
+      // Error de conexión con Core
+      console.error('[FiscalLogin] Core connection error:', error.message);
+      res.status(503).json({
+        success: false,
+        error: 'Service unavailable',
+        message: 'Unable to connect to authentication service',
+        timestamp: new Date().toISOString()
+      });
+      return;
+    }
+
+    const { userId, email: userEmail, role } = coreResponse.data.data;
+
+    // Verificar que el rol es fiscal o admin
+    if (role !== 'fiscal' && role !== 'admin') {
+      console.warn(JSON.stringify({
+        type: 'auth',
+        action: 'fiscal_login_denied',
+        userId,
+        email: userEmail,
+        role,
+        reason: 'invalid_role',
+        requestId: req.requestId,
+        timestamp: new Date().toISOString()
+      }));
+
+      res.status(403).json({
+        success: false,
+        error: 'Forbidden',
+        message: 'This endpoint is only for fiscal and admin users',
+        timestamp: new Date().toISOString()
+      });
+      return;
+    }
+
+    // Generar JWT token
+    const token = jwtService.generateToken({
+      userId,
+      email: userEmail,
+      role
+    });
+
+    // Guardar sesión en Redis
+    await sessionService.saveSession(userId, {
+      userId,
+      email: userEmail,
+      role,
+      createdAt: new Date().toISOString()
+    });
+
+    // Log de login exitoso
+    console.log(JSON.stringify({
+      type: 'auth',
+      action: 'fiscal_login_success',
+      userId,
+      email: userEmail,
+      role,
+      requestId: req.requestId,
+      timestamp: new Date().toISOString()
+    }));
+
+    // Response exitoso
+    const response: AuthResponse = {
+      success: true,
+      token,
+      user: {
+        userId,
+        email: userEmail,
+        role
+      },
+      expiresIn: jwtService.getExpiresIn()
+    };
+
+    res.status(200).json(response);
+  } catch (error) {
+    console.error('[FiscalLogin] Unexpected error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Internal server error',
+      message: (error as Error).message,
+      timestamp: new Date().toISOString()
+    });
+  }
+});
 
 /**
  * POST /auth/external/callback
