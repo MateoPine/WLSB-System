@@ -7,6 +7,7 @@ import internalRoutes from './routes/internal';
 import { connectRabbitMQ, closeRabbitMQ } from './config/rabbitmq';
 import outboxPublisher from './workers/outboxPublisher';
 import auditWorker from './workers/auditWorker';
+import logger from './utils/logger';
 
 const app: Application = express();
 
@@ -22,12 +23,39 @@ declare global {
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.use((req: Request, _res: Response, next: NextFunction) => {
-  const requestId = req.headers['x-request-id'] as string || 
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const correlationId = req.headers['x-request-id'] as string ||
+                    req.headers['x-correlation-id'] as string ||
                     `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-  req.requestId = requestId;
-  
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.path} - RequestID: ${requestId}`);
+  req.requestId = correlationId;
+
+  // Set correlation ID in response header
+  res.setHeader('X-Correlation-ID', correlationId);
+
+  // Track request timing
+  const startTime = Date.now();
+
+  // Log request with structured logger
+  logger.runWithCorrelationId(correlationId, () => {
+    logger.info(`${req.method} ${req.path}`, {
+      method: req.method,
+      path: req.path,
+      query: req.query,
+      userAgent: req.headers['user-agent']
+    });
+  });
+
+  // Log response on finish
+  res.on('finish', () => {
+    const duration = Date.now() - startTime;
+    logger.runWithCorrelationId(correlationId, () => {
+      logger.info(`${req.method} ${req.path} ${res.statusCode}`, {
+        statusCode: res.statusCode,
+        durationMs: duration
+      });
+    });
+  });
+
   next();
 });
 
