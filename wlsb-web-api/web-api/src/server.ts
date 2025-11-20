@@ -2,7 +2,9 @@ import express, { Application } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
+import passport from 'passport';
 import redisClient from './config/redis';
+import { configurePassport, validateOAuthConfig } from './config/oauth';
 import { requestLogger } from './middlewares/requestLogger';
 import { generalRateLimit } from './middlewares/rateLimit';
 import healthRouter from './routes/health';
@@ -23,10 +25,26 @@ const app: Application = express();
 const PORT = process.env.PORT || 3000;
 
 // ===================================
+// Configurar Passport (OAuth2)
+// ===================================
+try {
+  validateOAuthConfig();
+  configurePassport();
+} catch (error) {
+  console.error('❌ OAuth configuration error:', error);
+  console.warn('⚠️  OAuth2 endpoints will not be available');
+}
+
+// ===================================
 // Middlewares de seguridad
 // ===================================
 app.use(helmet()); // Seguridad headers HTTP
 app.use(cors()); // CORS habilitado
+
+// ===================================
+// Passport initialization
+// ===================================
+app.use(passport.initialize());
 
 // ===================================
 // Middlewares de parseo
@@ -112,25 +130,32 @@ async function startServer() {
     const sseStats = sseService.getStats();
     console.log(`🔌 SSE Service: READY (uptime: 0ms, clients: ${sseStats.totalClients})`);
     
-    // Inicializar RabbitMQ Service (Sprint 2 Día 10)
-    console.log('🐰 Connecting to RabbitMQ...');
-    await rabbitmqService.connect();
-    
-    // Configurar consumer: odds.updated → broadcast SSE
-    await rabbitmqService.setupWebUpdatesConsumer(async (data) => {
-      const { eventId, odds } = data;
+    // Inicializar RabbitMQ Service (Sprint 2 Día 10) - Opcional en desarrollo
+    let rabbitmqConnected = false;
+    try {
+      console.log('🐰 Connecting to RabbitMQ...');
+      await rabbitmqService.connect();
       
-      console.log('[Server] 📢 Broadcasting odds update via SSE', {
-        eventId,
-        odds,
-        connectedClients: sseService.getStats().totalClients
+      // Configurar consumer: odds.updated → broadcast SSE
+      await rabbitmqService.setupWebUpdatesConsumer(async (data) => {
+        const { eventId, odds } = data;
+        
+        console.log('[Server] 📢 Broadcasting odds update via SSE', {
+          eventId,
+          odds,
+          connectedClients: sseService.getStats().totalClients
+        });
+        
+        // Broadcast a todos los clientes SSE conectados
+        sseService.broadcast('odds-update', { eventId, odds });
       });
       
-      // Broadcast a todos los clientes SSE conectados
-      sseService.broadcast('odds-update', { eventId, odds });
-    });
-    
-    console.log(`🐰 RabbitMQ Service: READY (consumer: web.updates.queue)`);
+      console.log(`🐰 RabbitMQ Service: READY (consumer: web.updates.queue)`);
+      rabbitmqConnected = true;
+    } catch (error) {
+      console.warn('⚠️  RabbitMQ connection failed (optional in development):', (error as Error).message);
+      console.log('📡 Server will continue without RabbitMQ-based broadcasting');
+    }
     
     // Iniciar servidor HTTP
     app.listen(PORT, () => {
@@ -139,7 +164,7 @@ async function startServer() {
       console.log(`🔗 Core API URL: ${process.env.CORE_API_URL || 'http://localhost:3001'}`);
       console.log(`🔐 JWS Signing: ${jwsService.isReady() ? 'ENABLED' : 'DISABLED'}`);
       console.log(`🔌 SSE Service: ENABLED (heartbeat: 30s)`);
-      console.log(`🐰 RabbitMQ Consumer: ENABLED (queue: web.updates.queue)`);
+      console.log(`🐰 RabbitMQ Consumer: ${rabbitmqConnected ? 'ENABLED (queue: web.updates.queue)' : 'DISABLED (dev mode)'}`);
     });
   } catch (error) {
     console.error('❌ Failed to start server:', error);
@@ -170,3 +195,5 @@ process.on('SIGINT', async () => {
 startServer();
 
 export default app;
+
+// OAuth2 enabled 11/19/2025 21:30:22

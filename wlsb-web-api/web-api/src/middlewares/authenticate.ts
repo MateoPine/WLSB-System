@@ -3,12 +3,10 @@ import jwtService from '../services/jwt.service';
 import sessionService from '../services/session.service';
 import { JWTPayload } from '../types/auth.types';
 
-// Extender el tipo Request para incluir user
+// Extender el tipo User de Passport con nuestros campos de JWT
 declare global {
   namespace Express {
-    interface Request {
-      user?: JWTPayload;
-    }
+    interface User extends JWTPayload {}
   }
 }
 
