@@ -136,7 +136,7 @@ async function startServer() {
       console.log('🐰 Connecting to RabbitMQ...');
       await rabbitmqService.connect();
       
-      // Configurar consumer: odds.updated → broadcast SSE
+      // Configurar consumer: odds.updated → cache Redis → broadcast SSE
       await rabbitmqService.setupWebUpdatesConsumer(async (data) => {
         const { eventId, odds } = data;
         
@@ -145,6 +145,15 @@ async function startServer() {
           odds,
           connectedClients: sseService.getStats().totalClients
         });
+        
+        // 💾 DÍA 14: Cache Redis de odds (TTL 30s)
+        try {
+          const cacheKey = `event:${eventId}:odds`;
+          await redisClient.setex(cacheKey, 30, JSON.stringify(odds));
+          console.log(`[Server] 💾 Cached odds for event ${eventId} (TTL 30s)`);
+        } catch (error: any) {
+          console.error(`[Server] ❌ Failed to cache odds:`, error.message);
+        }
         
         // Broadcast a todos los clientes SSE conectados
         sseService.broadcast('odds-update', { eventId, odds });
