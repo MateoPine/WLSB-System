@@ -1,17 +1,17 @@
-# Docker Architecture - WLSB Platform
-**Sprint 4 Day 18: Production-Ready Docker Configuration**
+# Arquitectura Docker - Plataforma WLSB
+**Configuración Docker Lista para Producción**
 
-## 📋 Overview
+## 📋 Descripción General
 
-This document describes the Docker architecture for the WLSB (Web Lottery and Sports Betting) platform, including container orchestration, resource management, networking, and deployment strategies.
+Este documento describe la arquitectura Docker para la plataforma WLSB (Web Lottery and Sports Betting), incluyendo orquestación de contenedores, gestión de recursos, networking y estrategias de despliegue.
 
-## 🏗️ Architecture Components
+## 🏗️ Componentes de la Arquitectura
 
-### Services Topology
+### Topología de Servicios
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                         Internet/Users                           │
+│                      Internet/Usuarios                           │
 └────────────────────────────┬────────────────────────────────────┘
                              │
                     ┌────────▼────────┐
@@ -23,7 +23,7 @@ This document describes the Docker architecture for the WLSB (Web Lottery and Sp
               │                             │
       ┌───────▼────────┐          ┌────────▼───────┐
       │  Web API 1     │          │  Web API 2     │
-      │  (Port 3000)   │          │  (Port 3000)   │
+      │  (Puerto 3000) │          │  (Puerto 3000) │
       └───────┬────────┘          └────────┬───────┘
               │                             │
               └──────────────┬──────────────┘
@@ -31,9 +31,9 @@ This document describes the Docker architecture for the WLSB (Web Lottery and Sp
                 ┌────────────▼──────────────┐
                 │                           │
         ┌───────▼────────┐      ┌──────────▼─────────┐
-        │  Core Service  │      │  Payment Service   │
-        │  (2 replicas)  │      │  (Port 3005)       │
-        │  (Port 3001)   │      └──────────┬─────────┘
+        │ Servicio Core  │      │ Servicio Payment   │
+        │  (2 réplicas)  │      │  (Puerto 3005)     │
+        │  (Puerto 3001) │      └──────────┬─────────┘
         └───────┬────────┘                 │
                 │                          │
     ┌───────────┴──────────────────────────┴───────────┐
@@ -44,56 +44,56 @@ This document describes the Docker architecture for the WLSB (Web Lottery and Sp
 └────────┘  └─────────┘  └───────────┘  └────────────┘
 ```
 
-### LSO (Live Sports Odds) Pipeline
+### Pipeline LSO (Live Sports Odds)
 
 ```
 ┌─────────────────┐     ┌──────────────┐     ┌─────────────┐
 │ LSO Generator   │────▶│ LSO Adapter  │────▶│ LSO Worker  │
-│  (Gemini AI)    │     │  (JWS Sign)  │     │ (2 replicas)│
-│   Port 3004     │     │  Port 3003   │     │  (consume)  │
+│  (Gemini AI)    │     │  (Firma JWS) │     │ (2 réplicas)│
+│   Puerto 3004   │     │  Puerto 3003 │     │  (consume)  │
 └─────────────────┘     └──────────────┘     └─────────────┘
          │                       │                    │
          └───────────────────────┴────────────────────┘
                             RabbitMQ
 ```
 
-## 🐳 Container Specifications
+## 🐳 Especificaciones de Contenedores
 
 ### Datastores
 
-| Service | Image | CPU Limit | Memory Limit | Persistence | Health Check |
+| Servicio | Imagen | Límite CPU | Límite Memoria | Persistencia | Health Check |
 |---------|-------|-----------|--------------|-------------|--------------|
-| **MySQL** | mysql:8.0 | 1.0 | 1GB | `mysql_data` volume | `mysqladmin ping` |
-| **MongoDB** | mongo:4.4 | 1.0 | 1GB | `mongodb_data` volume | `mongo --eval` |
-| **RabbitMQ** | rabbitmq:3.12-management | 1.0 | 1GB | `rabbitmq_data` volume | `rabbitmq-diagnostics ping` |
-| **Redis** | redis:7-alpine | 0.5 | 512MB | `redis_data` volume + AOF | `redis-cli ping` |
+| **MySQL** | mysql:8.0 | 1.0 | 1GB | volumen `mysql_data` | `mysqladmin ping` |
+| **MongoDB** | mongo:4.4 | 1.0 | 1GB | volumen `mongodb_data` | `mongo --eval` |
+| **RabbitMQ** | rabbitmq:3.12-management | 1.0 | 1GB | volumen `rabbitmq_data` | `rabbitmq-diagnostics ping` |
+| **Redis** | redis:7-alpine | 0.5 | 512MB | volumen `redis_data` + AOF | `redis-cli ping` |
 
-### Application Services
+### Servicios de Aplicación
 
-| Service | Replicas | CPU Limit | Memory Limit | Port(s) | Health Check |
+| Servicio | Réplicas | Límite CPU | Límite Memoria | Puerto(s) | Health Check |
 |---------|----------|-----------|--------------|---------|--------------|
-| **Core** | 2 (PM2) | 1.0 | 512MB | 3001 | `/health` endpoint |
-| **Web API 1** | 1 | 1.0 | 512MB | 3000 | `/health` endpoint |
-| **Web API 2** | 1 | 1.0 | 512MB | 3000 | `/health` endpoint |
+| **Core** | 2 (PM2) | 1.0 | 512MB | 3001 | endpoint `/health` |
+| **Web API 1** | 1 | 1.0 | 512MB | 3000 | endpoint `/health` |
+| **Web API 2** | 1 | 1.0 | 512MB | 3000 | endpoint `/health` |
 | **Payment Service** | 1 | 0.5 | 256MB | 3005 | `/payment/health` |
 | **Notification** | 1 | 0.5 | 256MB | 3002 | `/api/v1/health` |
 | **LSO Generator** | 1 | 0.5 | 512MB | 3004 | `/health` |
 | **LSO Adapter** | 1 | 0.5 | 512MB | 3003 | `/health` |
-| **LSO Worker** | 2 (PM2) | 1.0 | 512MB | N/A | No HTTP (worker) |
+| **LSO Worker** | 2 (PM2) | 1.0 | 512MB | N/A | Sin HTTP (worker) |
 | **Nginx** | 1 | 0.5 | 256MB | 80 | `/health` (proxy) |
 
-**Total Resources:**
-- **CPU**: ~11.5 cores (with reservations: ~6 cores)
-- **Memory**: ~9GB (with reservations: ~5GB)
+**Recursos Totales:**
+- **CPU**: ~11.5 cores (con reservas: ~6 cores)
+- **Memoria**: ~9GB (con reservas: ~5GB)
 
-## 🔒 Security Features
+## 🔒 Características de Seguridad
 
-### Resource Limits
+### Límites de Recursos
 
-All services have defined resource limits to prevent:
-- Memory exhaustion attacks
-- CPU starvation
-- Resource hogging by misbehaving containers
+Todos los servicios tienen límites de recursos definidos para prevenir:
+- Ataques de agotamiento de memoria
+- Inanición de CPU
+- Acaparamiento de recursos por contenedores mal comportados
 
 ```yaml
 deploy:
@@ -106,285 +106,274 @@ deploy:
       memory: 256M
 ```
 
-### Restart Policies
+### Políticas de Reinicio
 
-All services configured with `restart: unless-stopped`:
-- Automatic recovery from crashes
-- Survives system reboots
-- Manual control when needed
+Todos los servicios configurados con `restart: unless-stopped`:
+- Recuperación automática de fallos
+- Sobrevive a reinicios del sistema
+- Control manual cuando sea necesario
 
 ### Health Checks
 
-Every service implements health checks:
-- **Interval**: 10-30s depending on service
+Cada servicio implementa health checks:
+- **Intervalo**: 10-30s dependiendo del servicio
 - **Timeout**: 3-10s
-- **Retries**: 3-10 attempts
-- **Start Period**: 10s-120s (allows initialization)
+- **Reintentos**: 3-10 intentos
+- **Período de inicio**: 10s-120s (permite inicialización)
 
-### Secret Management
+### Gestión de Secretos
 
-- Secrets stored in `.env` file (not committed)
-- `.env.example` provides template with placeholders
-- Supports Docker secrets (future enhancement)
+- Secretos almacenados en archivo `.env` (no committeado)
+- `.env.example` provee template con placeholders
+- Soporta Docker secrets (mejora futura)
 
-## 💾 Data Persistence
+## 💾 Persistencia de Datos
 
-### Volumes Strategy
+### Estrategia de Volúmenes
 
-| Volume | Purpose | Backup Priority | Size Estimate |
+| Volumen | Propósito | Prioridad Backup | Tamaño Estimado |
 |--------|---------|----------------|---------------|
-| `mysql_data` | Core transactional data | **CRITICAL** | 10-50GB |
-| `mongodb_data` | Audit logs, events | **HIGH** | 5-20GB |
-| `redis_data` | Cache + sessions (AOF) | **MEDIUM** | 1-5GB |
-| `rabbitmq_data` | Message queue state | **MEDIUM** | 500MB-2GB |
-| `lso_generator_data` | Generated fixtures | **LOW** | 100MB-1GB |
-| `lso_adapter_output` | Processed LSO messages | **LOW** | 100MB-1GB |
+| `mysql_data` | Datos transaccionales core | **CRÍTICO** | 10-50GB |
+| `mongodb_data` | Logs de auditoría, eventos | **ALTO** | 5-20GB |
+| `redis_data` | Cache + sesiones (AOF) | **MEDIO** | 1-5GB |
+| `rabbitmq_data` | Estado de cola de mensajes | **MEDIO** | 500MB-2GB |
+| `lso_generator_data` | Fixtures generados | **BAJO** | 100MB-1GB |
+| `lso_adapter_output` | Mensajes LSO procesados | **BAJO** | 100MB-1GB |
 
 ### Redis AOF (Append Only File)
 
-Redis configured with `--appendonly yes` for persistence:
-- Every write operation logged
-- Data survives container restarts
-- Trade-off: Slightly slower writes for durability
+Redis configurado con `--appendonly yes` para persistencia:
+- Cada operación de escritura se registra
+- Los datos sobreviven a reinicios de contenedor
+- Trade-off: Escrituras ligeramente más lentas por durabilidad
 
-### Backup Strategy
+### Estrategia de Backup
 
-**Daily backups recommended for:**
+**Backups diarios recomendados para:**
 1. MySQL: `docker exec wlsb-mysql mysqldump ...`
 2. MongoDB: `docker exec wlsb-mongodb mongodump ...`
-3. Redis: AOF files in volume
+3. Redis: Archivos AOF en volumen
 
 ## 🌐 Networking
 
-### Current Architecture (Single Network)
+### Arquitectura Actual (Red Única)
 
-All services communicate via `wlsb-network` bridge network:
-- Containers can resolve each other by service name
-- DNS resolution handled by Docker
-- Example: `http://mysql:3306`, `http://redis:6379`
+Todos los servicios se comunican vía red bridge `wlsb-network`:
+- Los contenedores pueden resolverse entre sí por nombre de servicio
+- Resolución DNS manejada por Docker
+- Ejemplo: `http://mysql:3306`, `http://redis:6379`
 
-### Future: Network Separation (Planned)
+### Futuro: Separación de Redes (Planificado)
 
 ```
-External Network (Public-facing):
+Red Externa (Público):
   - nginx
   - web-api-1
   - web-api-2
 
-Internal Network (Private):
+Red Interna (Privado):
   - core
   - datastores (mysql, mongodb, redis, rabbitmq)
-  - lso services
+  - servicios lso
   - payment-service
   - notification-service
 ```
 
-**Benefits:**
-- Enhanced security (datastores not directly accessible)
-- Clear service boundaries
-- Better isolation
+**Beneficios:**
+- Seguridad mejorada (datastores no accesibles directamente)
+- Límites de servicio claros
+- Mejor aislamiento
 
-## 🚀 Deployment
+## 🚀 Despliegue
 
-### Starting Services
+### Iniciando Servicios
 
 ```powershell
-# Start all services
+# Iniciar todos los servicios
 docker-compose up -d
 
-# Start specific service
+# Iniciar servicio específico
 docker-compose up -d mysql redis
 
-# View logs
+# Ver logs
 docker-compose logs -f web-api-1
 
-# Check service health
+# Verificar salud de servicios
 docker ps --format "table {{.Names}}\t{{.Status}}"
 ```
 
-### Scaling Services
+### Escalando Servicios
 
 ```powershell
-# Scale Core service (if not using PM2 internal replicas)
+# Escalar servicio Core (si no usa réplicas internas PM2)
 docker-compose up -d --scale core=3
 
-# Scale LSO Worker
+# Escalar LSO Worker
 docker-compose up -d --scale lso-worker=4
 ```
 
-### Updating Services
+### Actualizando Servicios
 
 ```powershell
-# Rebuild specific service
+# Reconstruir servicio específico
 docker-compose build web-api-1
 docker-compose up -d --no-deps web-api-1
 
-# Rebuild all
+# Reconstruir todo
 docker-compose build
 docker-compose up -d
 ```
 
-### Stopping Services
+### Deteniendo Servicios
 
 ```powershell
-# Stop all services
+# Detener todos los servicios
 docker-compose down
 
-# Stop but keep volumes
+# Detener pero mantener volúmenes
 docker-compose down --volumes=false
 
-# Stop and remove everything (including volumes - DANGER!)
+# Detener y eliminar todo (incluyendo volúmenes - ¡PELIGRO!)
 docker-compose down -v
 ```
 
-## 📊 Monitoring
+## 📊 Monitoreo
 
-### Health Check Status
+### Estado de Health Checks
 
 ```powershell
-# Check all container health
+# Verificar salud de todos los contenedores
 docker ps --format "table {{.Names}}\t{{.Status}}"
 
-# Watch health checks in real-time
+# Ver health checks en tiempo real
 docker events --filter event=health_status
 ```
 
-### Resource Usage
+### Uso de Recursos
 
 ```powershell
-# Real-time resource monitoring
+# Monitoreo de recursos en tiempo real
 docker stats
 
-# Check specific container
+# Verificar contenedor específico
 docker stats wlsb-mysql wlsb-redis
 ```
 
 ### Logs
 
 ```powershell
-# Follow logs for all services
+# Seguir logs de todos los servicios
 docker-compose logs -f
 
-# Logs for specific service
+# Logs de servicio específico
 docker logs -f wlsb-core --tail 100
 
-# Search logs
+# Buscar en logs
 docker logs wlsb-nginx 2>&1 | Select-String "error"
 ```
 
-## 🔧 Troubleshooting
+## 🔧 Resolución de Problemas
 
-### Common Issues
+### Problemas Comunes
 
-**Container not starting:**
+**Contenedor no inicia:**
 ```powershell
-# Check logs
+# Verificar logs
 docker logs wlsb-mysql
 
-# Inspect container
+# Inspeccionar contenedor
 docker inspect wlsb-mysql
 
-# Check resource limits
+# Verificar límites de recursos
 docker stats wlsb-mysql
 ```
 
-**Health check failing:**
+**Health check fallando:**
 ```powershell
-# Manual health check
+# Health check manual
 docker exec wlsb-mysql mysqladmin ping
 
-# Check dependencies
+# Verificar dependencias
 docker-compose ps
 ```
 
-**Out of memory:**
+**Sin memoria:**
 ```powershell
-# Check memory usage
+# Verificar uso de memoria
 docker stats --no-stream
 
-# Increase memory limit in docker-compose.yml
-# Or reduce number of replicas
+# Aumentar límite de memoria en docker-compose.yml
+# O reducir número de réplicas
 ```
 
-**Port conflicts:**
+**Conflictos de puertos:**
 ```powershell
-# Check what's using port
+# Verificar qué está usando el puerto
 netstat -ano | findstr :3306
 
-# Change port mapping in docker-compose.yml
+# Cambiar mapeo de puerto en docker-compose.yml
 ```
 
-### Emergency Procedures
+### Procedimientos de Emergencia
 
-**Reset everything:**
+**Resetear todo:**
 ```powershell
 docker-compose down -v
 docker system prune -a --volumes
 docker-compose up -d
 ```
 
-**Restore from backup:**
+**Restaurar desde backup:**
 ```powershell
-# Stop services
+# Detener servicios
 docker-compose stop mysql
 
-# Restore volume
+# Restaurar volumen
 docker run --rm -v mysql_data:/data -v $(pwd)/backup:/backup ubuntu tar xvf /backup/mysql_backup.tar -C /data
 
-# Start services
+# Iniciar servicios
 docker-compose start mysql
 ```
 
-## 📈 Performance Tuning
+## 📈 Ajuste de Rendimiento
 
 ### MySQL
 
-- **Connections**: Configure `max_connections` in MySQL config
-- **Buffer pool**: Adjust `innodb_buffer_pool_size`
-- **Indexes**: Ensure proper indexing on frequently queried columns
+- **Conexiones**: Configurar `max_connections` en config de MySQL
+- **Buffer pool**: Ajustar `innodb_buffer_pool_size`
+- **Índices**: Asegurar indexación adecuada en columnas frecuentemente consultadas
 
 ### Redis
 
-- **Maxmemory**: Set `maxmemory` policy for cache eviction
-- **AOF**: Use `appendfsync everysec` for balance between durability and performance
+- **Maxmemory**: Configurar política `maxmemory` para eviction de cache
+- **AOF**: Usar `appendfsync everysec` para balance entre durabilidad y rendimiento
 
 ### RabbitMQ
 
-- **Prefetch count**: Configure in consumers (currently 5 for LSO Worker)
-- **Queue limits**: Set max length to prevent memory exhaustion
+- **Prefetch count**: Configurar en consumers (actualmente 5 para LSO Worker)
+- **Límites de cola**: Configurar longitud máxima para prevenir agotamiento de memoria
 
-### Application Services
+### Servicios de Aplicación
 
-- **PM2 cluster mode**: Core and LSO Worker use 2 instances each
-- **Connection pooling**: MySQL and MongoDB connections pooled
-- **Caching**: Redis used for sessions and frequent queries
+- **Modo cluster PM2**: Core y LSO Worker usan 2 instancias cada uno
+- **Connection pooling**: Conexiones MySQL y MongoDB en pool
+- **Caching**: Redis usado para sesiones y consultas frecuentes
 
-## 🏁 Production Checklist
+## 🏁 Checklist de Producción
 
-- [ ] Set strong passwords in `.env` (min 16 characters)
-- [ ] Generate new JWT secret: `openssl rand -base64 32`
-- [ ] Configure real OAuth2 credentials (Google)
-- [ ] Set up Slack webhook for notifications
-- [ ] Configure backup strategy
-- [ ] Set up monitoring (Prometheus + Grafana)
-- [ ] Configure log aggregation (ELK stack)
-- [ ] Enable HTTPS with valid SSL certificates
-- [ ] Configure firewall rules
-- [ ] Set up CI/CD pipeline
-- [ ] Document disaster recovery procedures
-- [ ] Test failover scenarios
-- [ ] Load test the system
-- [ ] Security audit
-
-## 📚 Additional Resources
-
-- [Docker Compose Documentation](https://docs.docker.com/compose/)
-- [Docker Best Practices](https://docs.docker.com/develop/dev-best-practices/)
-- [Health Check Best Practices](https://docs.docker.com/engine/reference/builder/#healthcheck)
-- [Docker Security](https://docs.docker.com/engine/security/)
+- [ ] Configurar contraseñas fuertes en `.env` (mínimo 16 caracteres)
+- [ ] Generar nuevo secreto JWT: `openssl rand -base64 32`
+- [ ] Configurar credenciales OAuth2 reales (Google)
+- [ ] Configurar webhook de Slack para notificaciones
+- [ ] Configurar estrategia de backup
+- [ ] Configurar monitoreo (Prometheus + Grafana)
+- [ ] Configurar agregación de logs (stack ELK)
+- [ ] Habilitar HTTPS con certificados SSL válidos
+- [ ] Configurar reglas de firewall
+- [ ] Configurar pipeline CI/CD
+- [ ] Documentar procedimientos de recuperación ante desastres
+- [ ] Probar escenarios de failover
+- [ ] Pruebas de carga del sistema
+- [ ] Auditoría de seguridad
 
 ---
-
-**Last Updated**: Sprint 4 Day 18  
-**Version**: 1.0  
-**Maintained by**: WLSB DevOps Team
