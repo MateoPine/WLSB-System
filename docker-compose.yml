@@ -170,13 +170,14 @@ services:
         max_attempts: 3
 
   # ==========================================================
-  # Web API - Gateway + Authentication + Cache
+  # Web API - Gateway + Authentication + Cache (2 Réplicas)
+  # Sprint 4 Día 16: Load balancing con Nginx
   # ==========================================================
-  web-api:
+  web-api-1:
     build:
       context: ./wlsb-web-api/web-api
       dockerfile: Dockerfile
-    container_name: wlsb-web-api
+    container_name: wlsb-web-api-1
     restart: unless-stopped
     environment:
       NODE_ENV: ${NODE_ENV:-production}
@@ -207,14 +208,73 @@ services:
       # RabbitMQ
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
       
-    ports:
-      - "3000:3000"
+    # No exponer puerto (solo Nginx)
+    expose:
+      - "3000"
     depends_on:
       redis:
         condition: service_healthy
       core:
         condition: service_healthy
       payment-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    networks:
+      - wlsb-network
+
+  web-api-2:
+    build:
+      context: ./wlsb-web-api/web-api
+      dockerfile: Dockerfile
+    container_name: wlsb-web-api-2
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      
+      # Core API URL (internal network)
+      CORE_API_URL: http://core:3001
+      
+      # JWT Secret (must match Core)
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+      
+      # Google OAuth2 (Day 12 - Sprint 3)
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:3000/auth/external/callback}
+      
+      # Payment Provider
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      
+      # Payment Service
+      PAYMENT_SERVICE_URL: http://payment-service:3005
+      
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      
+    # No exponer puerto (solo Nginx)
+    expose:
+      - "3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      core:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
@@ -503,7 +563,8 @@ services:
         max_attempts: 3
 
   # ==========================================================
-  # Nginx - Reverse Proxy (Basic, no replicas yet)
+  # Nginx - Reverse Proxy + Load Balancer
+  # Sprint 4 Día 16: Load balancing de Web API réplicas
   # ==========================================================
   nginx:
     image: nginx:alpine
@@ -515,7 +576,9 @@ services:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/conf.d:/etc/nginx/conf.d:ro
     depends_on:
-      web-api:
+      web-api-1:
+        condition: service_healthy
+      web-api-2:
         condition: service_healthy
       core:
         condition: service_healthy
