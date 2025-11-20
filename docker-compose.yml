@@ -29,6 +29,14 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
     networks:
       - wlsb-network
 
@@ -51,6 +59,14 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
     networks:
       - wlsb-network
 
@@ -75,6 +91,14 @@ services:
       timeout: 5s
       retries: 10
       start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
     networks:
       - wlsb-network
 
@@ -96,6 +120,14 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
     networks:
       - wlsb-network
 
@@ -168,6 +200,13 @@ services:
         condition: on-failure
         delay: 5s
         max_attempts: 3
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
 
   # ==========================================================
   # Web API - Gateway + Authentication + Cache (2 Réplicas)
@@ -226,6 +265,14 @@ services:
       timeout: 3s
       retries: 3
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
     networks:
       - wlsb-network
 
@@ -282,6 +329,14 @@ services:
       timeout: 3s
       retries: 3
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
     networks:
       - wlsb-network
 
@@ -312,6 +367,14 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
     networks:
       - wlsb-network
 
@@ -350,6 +413,14 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
     networks:
       - wlsb-network
 
@@ -406,6 +477,14 @@ services:
       timeout: 10s
       retries: 3
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
     networks:
       - wlsb-network
 
@@ -454,6 +533,14 @@ services:
       timeout: 5s
       retries: 3
       start_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
     networks:
       - wlsb-network
 
@@ -502,6 +589,14 @@ services:
       lso-adapter:
         condition: service_healthy
     command: sh -c "npm run worker"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
     networks:
       - wlsb-network
 
@@ -561,6 +656,13 @@ services:
         condition: on-failure
         delay: 5s
         max_attempts: 3
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
 
   # ==========================================================
   # Nginx - Reverse Proxy + Load Balancer
@@ -588,6 +690,14 @@ services:
       timeout: 3s
       retries: 3
       start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
     networks:
       - wlsb-network
 
@@ -612,8 +722,20 @@ volumes:
 
 # ============================================================
 # Networks
+# Sprint 4 Day 18: Network Separation for Security
 # ============================================================
 networks:
+  # External network: Nginx <-> Web APIs (publicly accessible)
+  external_network:
+    driver: bridge
+    name: wlsb-external-network
+  
+  # Internal network: Application services <-> Datastores (internal only)
+  internal_network:
+    driver: bridge
+    name: wlsb-internal-network
+  
+  # Legacy: Keep for backward compatibility (will be removed in future)
   wlsb-network:
     driver: bridge
     name: wlsb-network
