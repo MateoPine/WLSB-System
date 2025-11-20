@@ -210,12 +210,31 @@ async function start(): Promise<void> {
     
   } catch (error) {
     console.error('❌ Error iniciando worker:', error);
-    process.exit(1);
+    throw error;
   }
 }
 
-// Iniciar worker
-start().catch((error) => {
-  console.error('💥 Fatal error:', error);
-  process.exit(1);
-});
+/**
+ * Detiene el worker
+ */
+async function stop(): Promise<void> {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  
+  console.log('[LSO Worker] Deteniendo...');
+  
+  try {
+    if (consumerChannel) {
+      await consumerChannel.close();
+    }
+    console.log('[LSO Worker] Detenido correctamente');
+  } catch (error) {
+    console.error('[LSO Worker] Error deteniendo:', error);
+  }
+}
+
+// Exportar como módulo
+export default {
+  start,
+  stop
+};

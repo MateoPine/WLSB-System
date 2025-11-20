@@ -184,9 +184,10 @@ services:
       # JWT Secret (must match Core)
       JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
       
-      # OAuth2 (mock for development)
-      OAUTH_CLIENT_ID: ${OAUTH_CLIENT_ID:-mock-client-id}
-      OAUTH_CLIENT_SECRET: ${OAUTH_CLIENT_SECRET:-mock-client-secret}
+      # Google OAuth2 (Day 12 - Sprint 3)
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:3000/auth/external/callback}
       
       # Payment Provider
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}

@@ -55,6 +55,13 @@ async function getChannel(): Promise<AmqpChannel> {
   return channel;
 }
 
+/**
+ * DÍA 15: Get connection for health checks
+ */
+function getConnection(): AmqpConnection | null {
+  return connection;
+}
+
 async function createChannel(): Promise<AmqpChannel> {
   if (!connection) {
     await connectRabbitMQ();
@@ -176,6 +183,7 @@ async function consumeQueue(
 export {
   connectRabbitMQ,
   getChannel,
+  getConnection,
   createChannel,
   createConsumerChannel,
   consumeQueue,

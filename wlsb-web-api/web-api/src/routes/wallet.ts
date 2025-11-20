@@ -9,6 +9,91 @@ import jwsService from '../services/jws.service';
 const router = Router();
 
 /**
+ * GET /wallet
+ * Obtiene el saldo de la wallet del usuario autenticado
+ * Usa el email del JWT token
+ * Requiere autenticación
+ */
+router.get('/wallet', authenticate, async (req: Request, res: Response) => {
+  try {
+    const email = req.user!.email;
+    const userId = req.user!.userId;
+
+    // Intentar obtener balance desde cache
+    const cachedBalance = await cacheService.getWalletBalance(userId);
+    if (cachedBalance !== null) {
+      console.log(JSON.stringify({
+        type: 'wallet',
+        action: 'get_balance',
+        email,
+        userId,
+        source: 'cache',
+        balance: cachedBalance,
+        requestId: req.requestId,
+        timestamp: new Date().toISOString()
+      }));
+
+      res.status(200).json({
+        success: true,
+        wallet: {
+          walletId: userId,
+          balance: cachedBalance
+        }
+      });
+      return;
+    }
+
+    // Si no está en cache, hacer forward al Core
+    const coreUrl = process.env.CORE_API_URL || 'http://localhost:3001';
+    const jws = jwsService.signRequestToCore({ email }, userId);
+
+    const coreResponse = await axios.get(
+      `${coreUrl}/internal/wallet/${email}`,
+      {
+        timeout: 5000,
+        headers: {
+          'Authorization': `Bearer ${jws}`,
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+
+    const { balance } = coreResponse.data;
+
+    // Guardar en cache
+    await cacheService.cacheEmailToUserId(email, userId);
+    await cacheService.cacheWalletBalance(userId, balance);
+
+    console.log(JSON.stringify({
+      type: 'wallet',
+      action: 'get_balance',
+      email,
+      userId,
+      source: 'core',
+      balance,
+      requestId: req.requestId,
+      timestamp: new Date().toISOString()
+    }));
+
+    res.status(200).json({
+      success: true,
+      wallet: {
+        walletId: userId,
+        balance
+      }
+    });
+
+  } catch (error: any) {
+    console.error('[Wallet] Error getting balance:', error.message);
+    res.status(error.response?.status || 500).json({
+      success: false,
+      error: error.response?.data?.error || 'Failed to retrieve wallet balance',
+      timestamp: new Date().toISOString()
+    });
+  }
+});
+
+/**
  * GET /wallet/balance/:email
  * Obtiene el saldo de la wallet de un usuario
  * Requiere autenticación

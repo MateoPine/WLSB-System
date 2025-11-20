@@ -7,6 +7,7 @@ interface CreateUserData {
   email: string;
   externalId?: string;
   role?: UserRole;
+  password?: string;
 }
 
 interface UpdateUserData {
@@ -41,6 +42,7 @@ class UserRepository {
       id: userId,
       email: userData.email,
       external_id: userData.externalId || null,
+      password: userData.password || null,
       role: userData.role || UserRole.BETTOR,
       created_at: new Date()
     }, { transaction: transaction || undefined });

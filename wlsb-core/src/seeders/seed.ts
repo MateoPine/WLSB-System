@@ -5,6 +5,7 @@ import WalletRepository from '../repositories/WalletRepository';
 import OddsRepository from '../repositories/OddsRepository';
 import { EventFilter } from '../models/EventFilter';
 import { UserRole, EventStatus } from '../types';
+import User from '../models/User';
 
 async function seed(): Promise<void> {
   try {
@@ -27,17 +28,25 @@ async function seed(): Promise<void> {
     });
     console.log(`[Seed] ✅ Created bettor: ${bettor2.email}`);
     
+    // Create fiscal user with password
+    console.log('[Seed] Creating fiscal user with password...');
+    const fiscalPassword = await User.hashPassword('fiscal123');
     const fiscal = await UserRepository.create({
       email: 'fiscal@wlsb.com',
-      role: UserRole.FISCAL
+      role: UserRole.FISCAL,
+      password: fiscalPassword
     });
-    console.log(`[Seed] ✅ Created fiscal: ${fiscal.email}`);
+    console.log(`[Seed] ✅ Created fiscal: ${fiscal.email} (password: fiscal123)`);
     
+    // Create admin user with password
+    console.log('[Seed] Creating admin user with password...');
+    const adminPassword = await User.hashPassword('admin123');
     const admin = await UserRepository.create({
       email: 'admin@wlsb.com',
-      role: UserRole.ADMIN
+      role: UserRole.ADMIN,
+      password: adminPassword
     });
-    console.log(`[Seed] ✅ Created admin: ${admin.email}`);
+    console.log(`[Seed] ✅ Created admin: ${admin.email} (password: admin123)`);
     
     // 2. Load wallets
     console.log('[Seed] Loading wallets...');
@@ -129,8 +138,8 @@ async function seed(): Promise<void> {
     console.log('Users created: 4');
     console.log('  - apostador1@test.com (bettor, $1000)');
     console.log('  - apostador2@test.com (bettor, $500)');
-    console.log('  - fiscal@wlsb.com (fiscal)');
-    console.log('  - admin@wlsb.com (admin)');
+    console.log('  - fiscal@wlsb.com (fiscal, password: fiscal123)');
+    console.log('  - admin@wlsb.com (admin, password: admin123)');
     console.log('\nEvents created: 4 (with odds)');
     console.log('  - 2 live events');
     console.log('  - 2 upcoming events');
@@ -138,6 +147,8 @@ async function seed(): Promise<void> {
     console.log(`User IDs:`);
     console.log(`  Bettor 1: ${bettor1.id}`);
     console.log(`  Bettor 2: ${bettor2.id}`);
+    console.log(`  Fiscal: ${fiscal.id}`);
+    console.log(`  Admin: ${admin.id}`);
     console.log(`  Event 1 (live): ${event1.id}`);
     console.log(`  Event 2 (live): ${event2.id}`);
     
