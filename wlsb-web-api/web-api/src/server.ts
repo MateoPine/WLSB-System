@@ -195,5 +195,3 @@ process.on('SIGINT', async () => {
 startServer();
 
 export default app;
-
-// OAuth2 enabled 11/19/2025 21:30:22
