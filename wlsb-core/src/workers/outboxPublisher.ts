@@ -3,7 +3,7 @@ import { publishEvent } from '../config/rabbitmq';
 
 class OutboxPublisher {
   private isRunning: boolean = false;
-  private intervalMs: number = 5000;
+  private intervalMs: number = parseInt(process.env.OUTBOX_INTERVAL_MS || '3000', 10);
   private intervalId: NodeJS.Timeout | null = null;
   
   async start(): Promise<void> {

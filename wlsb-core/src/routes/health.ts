@@ -4,6 +4,7 @@ import { getMongoose } from '../config/mongodb';
 import redisClient from '../config/redis';
 import { getConnection } from '../config/rabbitmq';
 import { logger } from '../utils/logger';
+import MetricsService from '../services/MetricsService';
 
 const router: Router = express.Router();
 
@@ -133,6 +134,11 @@ router.get('/ready', async (req: Request, res: Response) => {
     isReady = true;
     logger.info('Service is now ready', { requestId: req.requestId });
   }
+  
+  const statusCode = checks.status === 'ok' ? 200 :
+                     checks.status === 'degraded' ? 200 : 503;
+
+  res.status(statusCode).json(checks);
 
   const response = {
     ready,
@@ -143,6 +149,20 @@ router.get('/ready', async (req: Request, res: Response) => {
   logger.debug('Readiness probe', { ready, checks, requestId: req.requestId });
 
   res.status(ready ? 200 : 503).json(response);
+});
+
+// Metrics endpoint - detailed system metrics
+router.get('/metrics', async (_req: Request, res: Response) => {
+  try {
+    const metrics = await MetricsService.collect();
+    res.json(metrics);
+  } catch (error) {
+    console.error('[Metrics] Failed to collect metrics:', error);
+    res.status(500).json({
+      error: 'Failed to collect metrics',
+      message: (error as Error).message
+    });
+  }
 });
 
 export default router;
