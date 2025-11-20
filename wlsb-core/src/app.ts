@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction, Application } from 'express';
+import http from 'http';
 import config from './config/env';
 import { testConnection, sequelize } from './config/database';
 import { connectMongo, closeMongo } from './config/mongodb';
@@ -7,9 +8,13 @@ import internalRoutes from './routes/internal';
 import { connectRabbitMQ, closeRabbitMQ } from './config/rabbitmq';
 import outboxPublisher from './workers/outboxPublisher';
 import auditWorker from './workers/auditWorker';
-import logger from './utils/logger';
+import lsoWorker from './workers/lsoWorker';
+import { logger } from './utils/logger';
 
 const app: Application = express();
+
+// Track server instance for graceful shutdown
+let server: http.Server;
 
 // Extend Express Request type
 declare global {
@@ -23,39 +28,25 @@ declare global {
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.use((req: Request, res: Response, next: NextFunction) => {
-  const correlationId = req.headers['x-request-id'] as string ||
-                    req.headers['x-correlation-id'] as string ||
+// DÍA 15: Request logger con logs estructurados
+app.use((req: Request, _res: Response, next: NextFunction) => {
+  const requestId = req.headers['x-request-id'] as string || 
                     `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-  req.requestId = correlationId;
+  req.requestId = requestId;
+  
+  logger.request(req.method, req.path, { requestId });
+  next();
+});
 
-  // Set correlation ID in response header
-  res.setHeader('X-Correlation-ID', correlationId);
-
-  // Track request timing
+// Response logger
+app.use((req: Request, res: Response, next: NextFunction) => {
   const startTime = Date.now();
-
-  // Log request with structured logger
-  logger.runWithCorrelationId(correlationId, () => {
-    logger.info(`${req.method} ${req.path}`, {
-      method: req.method,
-      path: req.path,
-      query: req.query,
-      userAgent: req.headers['user-agent']
-    });
-  });
-
-  // Log response on finish
+  
   res.on('finish', () => {
     const duration = Date.now() - startTime;
-    logger.runWithCorrelationId(correlationId, () => {
-      logger.info(`${req.method} ${req.path} ${res.statusCode}`, {
-        statusCode: res.statusCode,
-        durationMs: duration
-      });
-    });
+    logger.response(req.method, req.path, res.statusCode, duration, { requestId: req.requestId });
   });
-
+  
   next();
 });
 
@@ -65,12 +56,13 @@ app.use('/internal', internalRoutes);
 app.use((req: Request, res: Response) => {
   res.status(404).json({
     error: 'Not Found',
-    message: `Route ${req.method} ${req.path} not found`
+    message: `Route ${req.method} ${req.path} not found`,
+    requestId: req.requestId
   });
 });
 
 app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
-  console.error('[Error]', err);
+  logger.error('Request error', err, { requestId: req.requestId });
   
   res.status(err.status || 500).json({
     error: err.message || 'Internal Server Error',
@@ -82,49 +74,113 @@ app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
 async function start(): Promise<void> {
   try {
     // Connect to databases
-    console.log('[Core] Connecting to databases...');
+    logger.info('Connecting to databases...');
     await testConnection(); // MySQL
     await connectMongo();   // MongoDB
     
     // Connect to RabbitMQ
     if (config.nodeEnv !== 'test') {
-      console.log('[Core] Connecting to RabbitMQ...');
+      logger.info('Connecting to RabbitMQ...');
       await connectRabbitMQ();
+      
+      // Start LSO Worker (consume LSO messages) - Optional
+      try {
+        await lsoWorker.start();
+        logger.info('LSO Worker started');
+      } catch (error: any) {
+        logger.warn('LSO Worker not started', { error: error.message });
+        logger.warn('Continuing without LSO Worker (LSO Adapter may not be available)');
+      }
       
       // Start Outbox Publisher Worker
       await outboxPublisher.start();
+      logger.info('Outbox Publisher Worker started');
       
       // Start Audit Worker
       await auditWorker.start();
+      logger.info('Audit Worker started');
     }
     
     // Start HTTP server
     const port = config.port;
-    app.listen(port, () => {
-      console.log(`[Core] Server running on port ${port}`);
-      console.log(`[Core] Environment: ${config.nodeEnv}`);
-      console.log(`[Core] Health check: http://localhost:${port}/health`);
+    server = app.listen(port, () => {
+      logger.info('Core server started successfully', {
+        port,
+        environment: config.nodeEnv,
+        healthCheck: `http://localhost:${port}/health`,
+        readinessProbe: `http://localhost:${port}/ready`
+      });
     });
   } catch (error) {
-    console.error('[Core] Failed to start:', error);
+    logger.error('Failed to start server', error as Error);
     process.exit(1);
   }
 }
 
-// Graceful shutdown
-process.on('SIGTERM', async () => {
-  console.log('[Core] SIGTERM received, shutting down gracefully...');
-  
-  // Stop workers
-  outboxPublisher.stop();
-  await auditWorker.stop();
-  
-  // Close connections
-  await sequelize.close();
-  await closeMongo();
-  await closeRabbitMQ();
-  
-  process.exit(0);
+// DÍA 15: Graceful shutdown mejorado
+let isShuttingDown = false;
+
+async function gracefulShutdown(signal: string): Promise<void> {
+  if (isShuttingDown) {
+    logger.warn('Shutdown already in progress, ignoring signal', { signal });
+    return;
+  }
+
+  isShuttingDown = true;
+  logger.shutdown(`${signal} received`, { signal });
+
+  try {
+    // 1. Stop accepting new connections
+    if (server) {
+      server.close(() => {
+        logger.info('HTTP server closed');
+      });
+    }
+
+    // 2. Stop workers
+    logger.info('Stopping workers...');
+    lsoWorker.stop();
+    logger.info('LSO Worker stopped');
+    
+    outboxPublisher.stop();
+    logger.info('Outbox Publisher stopped');
+    
+    await auditWorker.stop();
+    logger.info('Audit Worker stopped');
+    
+    // 3. Close database connections
+    logger.info('Closing database connections...');
+    await sequelize.close();
+    logger.info('MySQL connection closed');
+    
+    await closeMongo();
+    logger.info('MongoDB connection closed');
+    
+    // 4. Close RabbitMQ connection
+    logger.info('Closing RabbitMQ connection...');
+    await closeRabbitMQ();
+    logger.info('RabbitMQ connection closed');
+    
+    logger.info('Graceful shutdown completed successfully');
+    process.exit(0);
+  } catch (error) {
+    logger.error('Error during graceful shutdown', error as Error);
+    process.exit(1);
+  }
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
+// Handle uncaught errors
+process.on('uncaughtException', (error: Error) => {
+  logger.error('Uncaught exception', error);
+  gracefulShutdown('uncaughtException');
+});
+
+process.on('unhandledRejection', (reason: any) => {
+  logger.error('Unhandled rejection', new Error(String(reason)));
+  gracefulShutdown('unhandledRejection');
 });
 
 if (require.main === module) {

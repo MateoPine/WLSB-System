@@ -2,7 +2,10 @@ import express, { Application } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
+import passport from 'passport';
+import http from 'http';
 import redisClient from './config/redis';
+import { configurePassport, validateOAuthConfig } from './config/oauth';
 import { requestLogger } from './middlewares/requestLogger';
 import { generalRateLimit } from './middlewares/rateLimit';
 import healthRouter from './routes/health';
@@ -15,6 +18,7 @@ import jwksRouter from './routes/jwks';
 import jwsService from './services/jws.service';
 import sseService from './services/sse.service';
 import rabbitmqService from './services/rabbitmq.service';
+import { logger } from './utils/logger';
 
 // Cargar variables de entorno
 dotenv.config();
@@ -22,11 +26,31 @@ dotenv.config();
 const app: Application = express();
 const PORT = process.env.PORT || 3000;
 
+// Track server instance for graceful shutdown
+let server: http.Server;
+
+// ===================================
+// Configurar Passport (OAuth2)
+// ===================================
+try {
+  validateOAuthConfig();
+  configurePassport();
+  logger.info('OAuth2 configuration loaded successfully');
+} catch (error) {
+  logger.error('OAuth configuration error', error as Error);
+  logger.warn('OAuth2 endpoints will not be available');
+}
+
 // ===================================
 // Middlewares de seguridad
 // ===================================
 app.use(helmet()); // Seguridad headers HTTP
 app.use(cors()); // CORS habilitado
+
+// ===================================
+// Passport initialization
+// ===================================
+app.use(passport.initialize());
 
 // ===================================
 // Middlewares de parseo
@@ -101,69 +125,134 @@ app.use((req, res) => {
 async function startServer() {
   try {
     // Conectar a Redis
-    console.log('🔄 Connecting to Redis...');
+    logger.info('Connecting to Redis...');
     redisClient.connect();
     
     // Inicializar JWS Service (Sprint 2 Día 6)
-    console.log('🔑 Initializing JWS Service...');
+    logger.info('Initializing JWS Service...');
     await jwsService.initialize();
     
     // Inicializar SSE Service (Sprint 2 Día 9)
     const sseStats = sseService.getStats();
-    console.log(`🔌 SSE Service: READY (uptime: 0ms, clients: ${sseStats.totalClients})`);
+    logger.info('SSE Service initialized', { 
+      uptime: 0, 
+      clients: sseStats.totalClients 
+    });
     
-    // Inicializar RabbitMQ Service (Sprint 2 Día 10)
-    console.log('🐰 Connecting to RabbitMQ...');
-    await rabbitmqService.connect();
-    
-    // Configurar consumer: odds.updated → broadcast SSE
-    await rabbitmqService.setupWebUpdatesConsumer(async (data) => {
-      const { eventId, odds } = data;
+    // Inicializar RabbitMQ Service (Sprint 2 Día 10) - Opcional en desarrollo
+    let rabbitmqConnected = false;
+    try {
+      logger.info('Connecting to RabbitMQ...');
+      await rabbitmqService.connect();
       
-      console.log('[Server] 📢 Broadcasting odds update via SSE', {
-        eventId,
-        odds,
-        connectedClients: sseService.getStats().totalClients
+      // Configurar consumer: odds.updated → cache Redis → broadcast SSE
+      await rabbitmqService.setupWebUpdatesConsumer(async (data) => {
+        const { eventId, odds } = data;
+        
+        logger.info('Broadcasting odds update via SSE', {
+          eventId,
+          odds,
+          connectedClients: sseService.getStats().totalClients
+        });
+        
+        // 💾 DÍA 14: Cache Redis de odds (TTL 30s)
+        try {
+          const cacheKey = `event:${eventId}:odds`;
+          const redis = redisClient.getClient();
+          await redis.setex(cacheKey, 30, JSON.stringify(odds));
+          logger.debug('Cached odds for event', { eventId, ttl: 30 });
+        } catch (error: any) {
+          logger.error('Failed to cache odds', error, { eventId });
+        }
+        
+        // Broadcast a todos los clientes SSE conectados
+        sseService.broadcast('odds-update', { eventId, odds });
       });
       
-      // Broadcast a todos los clientes SSE conectados
-      sseService.broadcast('odds-update', { eventId, odds });
-    });
-    
-    console.log(`🐰 RabbitMQ Service: READY (consumer: web.updates.queue)`);
+      logger.info('RabbitMQ Service connected', { consumer: 'web.updates.queue' });
+      rabbitmqConnected = true;
+    } catch (error) {
+      logger.warn('RabbitMQ connection failed (optional in development)', { 
+        error: (error as Error).message 
+      });
+      logger.info('Server will continue without RabbitMQ-based broadcasting');
+    }
     
     // Iniciar servidor HTTP
-    app.listen(PORT, () => {
-      console.log(`✅ Web API running on port ${PORT}`);
-      console.log(`📍 Environment: ${process.env.NODE_ENV || 'development'}`);
-      console.log(`🔗 Core API URL: ${process.env.CORE_API_URL || 'http://localhost:3001'}`);
-      console.log(`🔐 JWS Signing: ${jwsService.isReady() ? 'ENABLED' : 'DISABLED'}`);
-      console.log(`🔌 SSE Service: ENABLED (heartbeat: 30s)`);
-      console.log(`🐰 RabbitMQ Consumer: ENABLED (queue: web.updates.queue)`);
+    server = app.listen(PORT, () => {
+      logger.info('Web API started successfully', {
+        port: PORT,
+        environment: process.env.NODE_ENV || 'development',
+        coreApiUrl: process.env.CORE_API_URL || 'http://localhost:3001',
+        jwsSigning: jwsService.isReady() ? 'enabled' : 'disabled',
+        sseService: 'enabled',
+        rabbitmqConsumer: rabbitmqConnected ? 'enabled' : 'disabled'
+      });
     });
   } catch (error) {
-    console.error('❌ Failed to start server:', error);
+    logger.error('Failed to start server', error as Error);
     process.exit(1);
   }
 }
 
 // ===================================
-// Graceful shutdown
+// DÍA 15: Graceful shutdown mejorado
 // ===================================
-process.on('SIGTERM', async () => {
-  console.log('📴 SIGTERM received, shutting down gracefully...');
-  sseService.disconnectAll(); // Desconectar clientes SSE
-  await rabbitmqService.close(); // Cerrar conexión RabbitMQ
-  await redisClient.disconnect();
-  process.exit(0);
+let isShuttingDown = false;
+
+async function gracefulShutdown(signal: string): Promise<void> {
+  if (isShuttingDown) {
+    logger.warn('Shutdown already in progress, ignoring signal', { signal });
+    return;
+  }
+
+  isShuttingDown = true;
+  logger.shutdown(`${signal} received`, { signal });
+
+  // 1. Stop accepting new connections
+  if (server) {
+    server.close(() => {
+      logger.info('HTTP server closed');
+    });
+  }
+
+  try {
+    // 2. Disconnect all SSE clients gracefully
+    logger.info('Disconnecting SSE clients...');
+    const clientCount = sseService.getStats().totalClients;
+    sseService.disconnectAll();
+    logger.info('SSE clients disconnected', { count: clientCount });
+
+    // 3. Close RabbitMQ connection
+    logger.info('Closing RabbitMQ connection...');
+    await rabbitmqService.close();
+    logger.info('RabbitMQ connection closed');
+
+    // 4. Close Redis connection
+    logger.info('Closing Redis connection...');
+    await redisClient.disconnect();
+    logger.info('Redis connection closed');
+
+    logger.info('Graceful shutdown completed successfully');
+    process.exit(0);
+  } catch (error) {
+    logger.error('Error during graceful shutdown', error as Error);
+    process.exit(1);
+  }
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
+// Handle uncaught errors
+process.on('uncaughtException', (error: Error) => {
+  logger.error('Uncaught exception', error);
+  gracefulShutdown('uncaughtException');
 });
 
-process.on('SIGINT', async () => {
-  console.log('📴 SIGINT received, shutting down gracefully...');
-  sseService.disconnectAll(); // Desconectar clientes SSE
-  await rabbitmqService.close(); // Cerrar conexión RabbitMQ
-  await redisClient.disconnect();
-  process.exit(0);
+process.on('unhandledRejection', (reason: any) => {
+  logger.error('Unhandled rejection', new Error(String(reason)));
+  gracefulShutdown('unhandledRejection');
 });
 
 // Iniciar servidor

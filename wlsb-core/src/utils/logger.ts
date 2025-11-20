@@ -1,91 +1,140 @@
-import { AsyncLocalStorage } from 'async_hooks';
+/**
+ * Logger estructurado con formato JSON
+ * Día 15: Logs estructurados para mejor observabilidad
+ */
 
-// Async context for correlation ID
-const asyncLocalStorage = new AsyncLocalStorage<{ correlationId: string }>();
+export type LogLevel = 'info' | 'warn' | 'error' | 'debug';
 
-type LogLevel = 'debug' | 'info' | 'warn' | 'error';
-
-interface LogEntry {
-  timestamp: string;
-  level: LogLevel;
-  message: string;
-  correlationId?: string;
-  service: string;
-  data?: any;
+export interface LogContext {
+  requestId?: string;
+  userId?: string;
+  eventId?: string;
+  [key: string]: any;
 }
 
 class Logger {
-  private service: string = 'wlsb-core';
-  private isProduction: boolean = process.env.NODE_ENV === 'production';
+  private service: string;
 
-  // Set correlation ID for current async context
-  runWithCorrelationId<T>(correlationId: string, fn: () => T): T {
-    return asyncLocalStorage.run({ correlationId }, fn);
+  constructor(serviceName: string) {
+    this.service = serviceName;
   }
 
-  // Get current correlation ID
-  getCorrelationId(): string | undefined {
-    return asyncLocalStorage.getStore()?.correlationId;
-  }
-
-  private formatLog(level: LogLevel, message: string, data?: any): LogEntry {
-    return {
+  /**
+   * Log genérico con formato JSON
+   */
+  private log(level: LogLevel, message: string, context?: LogContext): void {
+    const logEntry = {
       timestamp: new Date().toISOString(),
       level,
-      message,
-      correlationId: this.getCorrelationId(),
       service: this.service,
-      ...(data && { data })
+      message,
+      ...context
     };
-  }
 
-  private output(entry: LogEntry): void {
-    if (this.isProduction) {
-      // JSON format for production (easy to parse by log aggregators)
-      console.log(JSON.stringify(entry));
-    } else {
-      // Human-readable format for development
-      const corrId = entry.correlationId ? `[${entry.correlationId}]` : '';
-      const dataStr = entry.data ? ` ${JSON.stringify(entry.data)}` : '';
-      console.log(`${entry.timestamp} [${entry.level.toUpperCase()}] ${corrId} ${entry.message}${dataStr}`);
+    const output = JSON.stringify(logEntry);
+
+    switch (level) {
+      case 'error':
+        console.error(output);
+        break;
+      case 'warn':
+        console.warn(output);
+        break;
+      case 'debug':
+        if (process.env.NODE_ENV === 'development' || process.env.LOG_LEVEL === 'debug') {
+          console.log(output);
+        }
+        break;
+      default:
+        console.log(output);
     }
   }
 
-  debug(message: string, data?: any): void {
-    if (!this.isProduction) {
-      this.output(this.formatLog('debug', message, data));
-    }
+  /**
+   * Info log
+   */
+  info(message: string, context?: LogContext): void {
+    this.log('info', message, context);
   }
 
-  info(message: string, data?: any): void {
-    this.output(this.formatLog('info', message, data));
+  /**
+   * Warning log
+   */
+  warn(message: string, context?: LogContext): void {
+    this.log('warn', message, context);
   }
 
-  warn(message: string, data?: any): void {
-    this.output(this.formatLog('warn', message, data));
+  /**
+   * Error log
+   */
+  error(message: string, error?: Error, context?: LogContext): void {
+    this.log('error', message, {
+      ...context,
+      error: error ? {
+        message: error.message,
+        stack: error.stack,
+        name: error.name
+      } : undefined
+    });
   }
 
-  error(message: string, data?: any): void {
-    this.output(this.formatLog('error', message, data));
+  /**
+   * Debug log (solo en desarrollo)
+   */
+  debug(message: string, context?: LogContext): void {
+    this.log('debug', message, context);
   }
 
-  // Convenience methods for common patterns
-  request(method: string, path: string, correlationId: string): void {
-    this.info(`${method} ${path}`, { correlationId });
+  /**
+   * Log de request HTTP
+   */
+  request(method: string, path: string, context?: LogContext): void {
+    this.info(`${method} ${path}`, { type: 'http_request', ...context });
   }
 
-  response(method: string, path: string, statusCode: number, durationMs: number): void {
-    this.info(`${method} ${path} ${statusCode}`, { durationMs });
+  /**
+   * Log de response HTTP
+   */
+  response(method: string, path: string, statusCode: number, duration: number, context?: LogContext): void {
+    this.info(`${method} ${path} - ${statusCode} (${duration}ms)`, {
+      type: 'http_response',
+      statusCode,
+      duration,
+      ...context
+    });
   }
 
-  dbQuery(operation: string, table: string, durationMs: number): void {
-    this.debug(`DB ${operation} on ${table}`, { durationMs });
+  /**
+   * Log de health check
+   */
+  health(status: string, dependencies: Record<string, string>, context?: LogContext): void {
+    this.info(`Health check: ${status}`, {
+      type: 'health_check',
+      status,
+      dependencies,
+      ...context
+    });
   }
 
-  queueMessage(queue: string, action: 'publish' | 'consume' | 'ack' | 'nack'): void {
-    this.debug(`Queue ${action}: ${queue}`);
+  /**
+   * Log de shutdown
+   */
+  shutdown(reason: string, context?: LogContext): void {
+    this.warn(`Shutting down: ${reason}`, { type: 'shutdown', ...context });
+  }
+
+  /**
+   * Log de worker
+   */
+  worker(workerName: string, action: string, context?: LogContext): void {
+    this.info(`[${workerName}] ${action}`, { type: 'worker', worker: workerName, ...context });
   }
 }
 
-export const logger = new Logger();
-export default logger;
+// Singleton instance para Core
+export const logger = new Logger('wlsb-core');
+
+// Factory para crear loggers con diferentes nombres de servicio
+export function createLogger(serviceName: string): Logger {
+  return new Logger(serviceName);
+}
