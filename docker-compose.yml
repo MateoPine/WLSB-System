@@ -29,6 +29,14 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
     networks:
       - wlsb-network
 
@@ -51,6 +59,14 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
     networks:
       - wlsb-network
 
@@ -75,6 +91,14 @@ services:
       timeout: 5s
       retries: 10
       start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
     networks:
       - wlsb-network
 
@@ -96,6 +120,14 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
     networks:
       - wlsb-network
 
@@ -168,15 +200,23 @@ services:
         condition: on-failure
         delay: 5s
         max_attempts: 3
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
 
   # ==========================================================
-  # Web API - Gateway + Authentication + Cache
+  # Web API - Gateway + Authentication + Cache (2 Réplicas)
+  # Sprint 4 Día 16: Load balancing con Nginx
   # ==========================================================
-  web-api:
+  web-api-1:
     build:
       context: ./wlsb-web-api/web-api
       dockerfile: Dockerfile
-    container_name: wlsb-web-api
+    container_name: wlsb-web-api-1
     restart: unless-stopped
     environment:
       NODE_ENV: ${NODE_ENV:-production}
@@ -207,8 +247,9 @@ services:
       # RabbitMQ
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
       
-    ports:
-      - "3000:3000"
+    # No exponer puerto (solo Nginx)
+    expose:
+      - "3000"
     depends_on:
       redis:
         condition: service_healthy
@@ -216,12 +257,86 @@ services:
         condition: service_healthy
       payment-service:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
       interval: 10s
       timeout: 3s
       retries: 3
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    networks:
+      - wlsb-network
+
+  web-api-2:
+    build:
+      context: ./wlsb-web-api/web-api
+      dockerfile: Dockerfile
+    container_name: wlsb-web-api-2
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      
+      # Core API URL (internal network)
+      CORE_API_URL: http://core:3001
+      
+      # JWT Secret (must match Core)
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+      
+      # Google OAuth2 (Day 12 - Sprint 3)
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:3000/auth/external/callback}
+      
+      # Payment Provider
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      
+      # Payment Service
+      PAYMENT_SERVICE_URL: http://payment-service:3005
+      
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      
+    # No exponer puerto (solo Nginx)
+    expose:
+      - "3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      core:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
     networks:
       - wlsb-network
 
@@ -252,6 +367,14 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
     networks:
       - wlsb-network
 
@@ -290,6 +413,14 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
     networks:
       - wlsb-network
 
@@ -346,6 +477,14 @@ services:
       timeout: 10s
       retries: 3
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
     networks:
       - wlsb-network
 
@@ -394,6 +533,14 @@ services:
       timeout: 5s
       retries: 3
       start_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
     networks:
       - wlsb-network
 
@@ -442,6 +589,14 @@ services:
       lso-adapter:
         condition: service_healthy
     command: sh -c "npm run worker"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
     networks:
       - wlsb-network
 
@@ -501,9 +656,17 @@ services:
         condition: on-failure
         delay: 5s
         max_attempts: 3
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
 
   # ==========================================================
-  # Nginx - Reverse Proxy (Basic, no replicas yet)
+  # Nginx - Reverse Proxy + Load Balancer
+  # Sprint 4 Día 16: Load balancing de Web API réplicas
   # ==========================================================
   nginx:
     image: nginx:alpine
@@ -515,7 +678,9 @@ services:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/conf.d:/etc/nginx/conf.d:ro
     depends_on:
-      web-api:
+      web-api-1:
+        condition: service_healthy
+      web-api-2:
         condition: service_healthy
       core:
         condition: service_healthy
@@ -525,6 +690,14 @@ services:
       timeout: 3s
       retries: 3
       start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
     networks:
       - wlsb-network
 
@@ -549,8 +722,20 @@ volumes:
 
 # ============================================================
 # Networks
+# Sprint 4 Day 18: Network Separation for Security
 # ============================================================
 networks:
+  # External network: Nginx <-> Web APIs (publicly accessible)
+  external_network:
+    driver: bridge
+    name: wlsb-external-network
+  
+  # Internal network: Application services <-> Datastores (internal only)
+  internal_network:
+    driver: bridge
+    name: wlsb-internal-network
+  
+  # Legacy: Keep for backward compatibility (will be removed in future)
   wlsb-network:
     driver: bridge
     name: wlsb-network
