@@ -57,4 +57,9 @@ temp/
 # Other
 .eslintcache
 
+# k6 load testing results (keep only summaries)
+k6/results/*.json
+!k6/results/baseline-summary.json
+k6/results/*.html
+
 # Note: keep `.env.example` tracked so newcomers have an env template

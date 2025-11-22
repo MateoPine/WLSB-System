@@ -18,13 +18,24 @@ async function main() {
     console.log('🚀 Starting Notification Service...');
     console.log(`Environment: ${config.server.nodeEnv}`);
 
-    // 1. Initialize Slack Adapter
-    console.log('\n📱 Initializing Slack Adapter...');
-    const slackAdapter = new SlackAdapter(config.slack.token, config.slack.channel);
-    await slackAdapter.initialize();
+    // 1. Initialize Slack Adapter (optional)
+    const adapters = [];
+    if (config.slack.token && config.slack.channel) {
+      console.log('\n📱 Initializing Slack Adapter...');
+      try {
+        const slackAdapter = new SlackAdapter(config.slack.token, config.slack.channel);
+        await slackAdapter.initialize();
+        adapters.push(slackAdapter);
+      } catch (error) {
+        console.warn('⚠️  Failed to initialize Slack adapter:', error);
+        console.warn('   Continuing without Slack notifications');
+      }
+    } else {
+      console.log('\n⚠️  Slack not configured, skipping Slack adapter');
+    }
 
     // 2. Create Notification Service with adapters (extensible)
-    const notificationService = new NotificationService([slackAdapter]);
+    const notificationService = new NotificationService(adapters);
 
     // 3. Initialize RabbitMQ Consumer
     console.log('\n🐰 Initializing RabbitMQ Consumer...');

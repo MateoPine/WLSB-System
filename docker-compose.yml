@@ -175,6 +175,7 @@ services:
       # JWT (shared secret with Web API)
       JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
     # Puerto interno solo (Nginx hace el balanceo)
+    # No exponemos puertos porque tenemos 2 réplicas y Nginx hace el balanceo
     expose:
       - "3001"
     depends_on:
