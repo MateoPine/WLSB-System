@@ -1,5 +1,8 @@
 {
   "kty": "RSA",
-  "n": "ysWrBkRy2hSlORpJpcXvMdbRKhLTUru4TaOlV2Dc2tD259wGC43g6xZ9EjxWN6vT6eBXznzId0BpLZEbbVONw_yYfVvu7wd8ep-MwL_AXB_iWNynN0rMSG-rpSxXsS03NQ6R1YwVwp4ZhdPHFbHsM70qWZ41ka7T9A5i8VvHZH3LaVY0cKLMQMjTkDLvQogDfSbPWnRbWOcIrDMQ-sVgGYfz1kREOkPmos5LaO9CyivxZq5UAWw2NrkLabMpdnbQxWHR-pUfU-YAkql0P_N4SbYlgxGhPVgLUJKZe2dOYSKnZAKrOeT-9EaB5r8WPDkdgriJeMw62LJfoed-PU2ziQ",
-  "e": "AQAB"
+  "n": "v7D0rtGoJe1gYrc_hZhf4wfOxwndVABTgCCCxHqY--dhj2bogU3B6ZJwOmEKdWBW6USgbes6Xpph251FVAoA5r3qL48TCt0bbutxm_rWHd7YmDkE4NNcfUCeOpxeYkYH5zrn6ZSxs60kfZfwhiRylSXydCunrZvqzS-BCYBsKvMLYU1Hu7tB7blGdVG7-pN_TVumRUwJKe21CRvkHPJJC8DCfv-QtGmWxTxFiWTPV6b7Wb1mLbGLWfTgQv-aYiV5YRPo5FNkzEqWZeFULMpHkxA_slnZ_cL45d8_2ofrQl4a6HUaC2uxFbwTHeQFH7mc7lXGgzNGO3V9Te-2JlMYhw",
+  "e": "AQAB",
+  "alg": "RS256",
+  "use": "sig",
+  "kid": "web-api-key-001"
 }

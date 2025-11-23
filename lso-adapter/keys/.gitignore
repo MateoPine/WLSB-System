@@ -1,0 +1,6 @@
+# NEVER commit private keys
+private.key
+
+# Public keys are safe to commit
+!public.key
+!public.jwk

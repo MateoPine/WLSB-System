@@ -36,15 +36,15 @@ export interface GoogleUserInfo {
 /**
  * Validate OAuth configuration
  */
-export function validateOAuthConfig(): void {
-  if (!googleOAuthConfig.clientID) {
-    throw new Error('GOOGLE_CLIENT_ID is required in environment variables');
-  }
-  if (!googleOAuthConfig.clientSecret) {
-    throw new Error('GOOGLE_CLIENT_SECRET is required in environment variables');
+export function validateOAuthConfig(): boolean {
+  if (!googleOAuthConfig.clientID || !googleOAuthConfig.clientSecret) {
+    console.warn('[OAuth] ⚠️  Google OAuth2 not configured (missing CLIENT_ID or SECRET)');
+    console.warn('[OAuth] OAuth endpoints will not be available');
+    return false;
   }
   console.log('[OAuth] ✅ Google OAuth2 configured');
   console.log(`[OAuth] Callback URL: ${googleOAuthConfig.callbackURL}`);
+  return true;
 }
 
 /**

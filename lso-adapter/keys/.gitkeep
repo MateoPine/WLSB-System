@@ -1,0 +1,2 @@
+# This directory stores RSA keys for JWS signing
+# Generated with: npm run generate-keys

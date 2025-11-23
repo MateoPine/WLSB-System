@@ -1,0 +1,19 @@
+# K6 Load Testing Results
+
+Results from k6 load tests executed on the WLSB system.
+
+## Directory Structure
+
+- `baseline-results-*.json` - Detailed metrics from each baseline test run
+- `baseline-summary.json` - High-level summary of the last test
+- `*.html` - HTML reports (if k6-reporter is installed)
+
+## Keep Results Light
+
+- Commit only summary files and important results
+- Large JSON files (>10MB) should not be committed to git
+- Use `.gitignore` to exclude large files automatically
+
+## Analyzing Results
+
+See `../README.md` for instructions on how to analyze test results.
