@@ -1,385 +1,153 @@
-# ADR-014: Sistema de Monitoring, Metrics y Structured Logging
+# ADR 14: Sistema de monitoring, métricas y structured logging
 
 ## Estado
-**Aceptado** - 2025-11-19
+
+Aceptado – 2025-11-19
 
 ## Contexto
 
-Con la implementación de réplicas (ADR-012) y performance tuning (ADR-013), el sistema necesita observabilidad para:
-- Monitorear el estado de todos los componentes
-- Detectar problemas antes de que afecten usuarios
-- Correlacionar eventos a través de múltiples servicios
-- Facilitar debugging en ambiente distribuido
+Con la arquitectura multi-servicio de WLSB (ver ADR-005), que incluye **9 servicios de aplicación** desplegados en múltiples réplicas, se vuelve imprescindible contar con **observabilidad** para:
 
-### Problema
+- Monitorear el estado de todos los componentes (Web API, Core, LSO Workers, Payment Service, Notification Service, LSO Generator, LSO Adapter, LSO Adapter Worker).
+- Detectar problemas de infraestructura compartida (RabbitMQ, Redis, MySQL, MongoDB) antes de que impacten a los usuarios.
+- Correlacionar requests que atraviesan varios servicios (Nginx → Web API → Core → Payment / Notification).
+- Entender el comportamiento de colas, caché y pools de conexiones bajo carga.
 
-Sin un sistema de monitoring adecuado:
-1. **Invisibilidad**: No hay forma de saber el estado de las colas, cache, conexiones
-2. **Debugging difícil**: Logs sin correlación hacen imposible seguir una request
-3. **Reacción tardía**: Problemas se detectan solo cuando usuarios reportan
-4. **Métricas dispersas**: Cada componente tiene su propia forma de reportar estado
-
-### Requisitos
-
-- **Endpoint único**: `/metrics` con todas las métricas del sistema
-- **Structured logs**: JSON con timestamp, level, correlationId
-- **Correlation ID**: Propagar ID único a través de toda la request
-- **Métricas en tiempo real**: Estado actual de RabbitMQ, Redis, MySQL
+Sin un sistema de métricas y logging estructurado, el sistema se vuelve una “caja negra”: es difícil saber qué réplica falla, dónde se acumulan los mensajes o en qué servicio se originó realmente un error.
 
 ## Decisión
 
-### 1. MetricsService - Recolección Centralizada
+Implementar un **MVP de observabilidad** basado en:
 
-```typescript
-// wlsb-core/src/services/MetricsService.ts
-interface SystemMetrics {
-  timestamp: string;
-  uptime_seconds: number;
-  node_env: string;
-  rabbitmq: {
-    connected: boolean;
-    queues: QueueMetrics[];
-  };
-  redis: RedisMetrics;
-  mysql: MySQLMetrics;
-  workers: WorkerMetrics;
-}
-```
+1. **Endpoints `/metrics` por servicio** con información JSON propia y, en el caso de Core, métricas agregadas de infraestructura compartida.
+2. **Logging estructurado en formato JSON** con **Correlation ID** propagado entre servicios mediante `X-Correlation-ID` / `X-Request-ID`.
+3. Diferenciación clara entre:
+   - `/health`: check rápido para load balancers/probes.
+   - `/metrics`: snapshot detallado para debugging y monitoreo manual.
 
-**Métricas recolectadas**:
+No se adopta aún un stack completo de observabilidad (Prometheus/Grafana, ELK, APM comercial); se deja como evolución futura.
 
-#### RabbitMQ
-- Estado de conexión
-- Por cada cola relevante:
-  - `messages_ready`: Mensajes esperando procesamiento
-  - `messages_unacked`: Mensajes en proceso
-  - `consumers`: Número de workers consumiendo
+### 1. Endpoints de métricas
 
-```typescript
-const response = await axios.get(`${this.rabbitMQUrl}/queues`, {
-  auth: { username, password },
-  timeout: 5000
-});
-```
+Cada servicio expone un endpoint `/metrics` con métricas relevantes:
 
-**Justificación**: Permite detectar:
-- Colas acumulando mensajes (workers lentos o caídos)
-- Falta de consumers (servicios no levantados)
-- Mensajes unacked (workers colgados)
+| Servicio              | Endpoint                               | Métricas principales                                   |
+|-----------------------|----------------------------------------|--------------------------------------------------------|
+| Core (2 réplicas)     | `http://core:3001/metrics`             | RabbitMQ, Redis, MySQL pool, workers, outbox, negocio |
+| Web API (2 réplicas)  | `http://web-api:3000/metrics`          | hit rate Redis, rate limiting, sesiones, Core latency |
+| LSO Workers           | Incluidos dentro de métricas de Core   | mensajes procesados, anti-replay, locks, tiempos      |
+| Payment Service       | `http://payment-service:3005/metrics`  | tokens en Redis, tasas de tokenización/cobro          |
+| Notification Service  | `http://notification-service:3002/metrics` | consumo de RabbitMQ, llamadas a Slack                |
+| LSO Generator         | `http://lso-generator:3004/metrics`    | fixtures generados, llamadas a Gemini, publish rate   |
+| LSO Adapter           | `http://lso-adapter:3003/metrics`      | JWS signing rate, dedupe, publish a RabbitMQ          |
 
-#### Redis
-- `used_memory_human`: Consumo de memoria
-- `connected_clients`: Conexiones activas
-- `keys_count`: Número de keys almacenadas
-- `hit_rate`: Porcentaje de cache hits
+El **Core** actúa como punto de observabilidad “más rico”, recolectando además métricas de:
 
-```typescript
-const info = await redis.info();
-const keyspaceHits = parseInt(info.match(/keyspace_hits:(\d+)/)?.[1] || '0');
-const keyspaceMisses = parseInt(info.match(/keyspace_misses:(\d+)/)?.[1] || '0');
-const hitRate = (keyspaceHits / (keyspaceHits + keyspaceMisses)) * 100;
-```
+- **RabbitMQ**: conexión, colas clave (`audit.queue`, `notifications.queue`, `lso.generator.output.queue`, `lso.incoming.queue`), `messages_ready`, `messages_unacked`, `consumers`, publish/deliver rate.
+- **Redis**: memoria usada, `connected_clients`, `hit_rate` (hits vs misses), `expired_keys`, `evicted_keys`, y conteos aproximados por patrones (`rate:*`, `session:*`, `jti:*`, `lock:*`, etc.).
+- **MySQL**: estado de conexión, tamaño del pool, conexiones disponibles, conexiones esperando.
 
-**Justificación**: Permite detectar:
-- Memory pressure (consumo alto)
-- Cache ineficiente (hit rate bajo)
-- Leaks (keys creciendo sin control)
+Esto permite detectar de forma básica:
 
-#### MySQL
-- Estado de conexión
-- Pool size, available, waiting
+- Colas acumulándose (workers caídos o lentos).
+- Caché ineficiente (hit rate bajo → sobrecarga al Core).
+- Problemas de pool de conexiones (exhaustion / starvation).
+- Riesgos de memoria y eviction en Redis.
 
-```typescript
-const pool = (sequelize as any).connectionManager.pool;
-return {
-  connected: true,
-  pool_size: pool?.size || 0,
-  pool_available: pool?.available || 0,
-  pool_waiting: pool?.pending || 0
-};
-```
+### 2. Logging estructurado con Correlation ID
 
-**Justificación**: Permite detectar:
-- Connection starvation (waiting > 0 constantemente)
-- Pool exhaustion (available = 0)
-- Connection leaks (size creciendo)
+Se define un **logger común** (por servicio) que escribe logs en JSON con los campos:
 
-### 2. Structured Logging con Correlation ID
+- `timestamp`
+- `level` (info, error, warn…)
+- `message`
+- `correlationId`
+- `service`
+- `data` (payload opcional)
 
-```typescript
-// wlsb-core/src/utils/logger.ts
-import { AsyncLocalStorage } from 'async_hooks';
+Se utiliza **AsyncLocalStorage** en Node.js para mantener el `correlationId` y el nombre del servicio a lo largo del flujo asíncrono dentro de cada servicio. De esta forma:
 
-const asyncLocalStorage = new AsyncLocalStorage<{ correlationId: string }>();
+- El middleware HTTP de cada servicio:
+  - Lee `X-Request-ID` / `X-Correlation-ID` si viene de upstream o genera uno nuevo.
+  - Lo guarda en el contexto de AsyncLocalStorage.
+  - Lo devuelve en la respuesta (`X-Correlation-ID`).
+- Las llamadas entre servicios (Web API → Core, Core → Payment) siempre incluyen el header `X-Correlation-ID`.
+- Los mensajes en RabbitMQ (p. ej. `events.topic`) incluyen el `correlationId` en las propiedades AMQP.
+- Los consumers (Notification Service, Audit Worker, etc.) extraen el `correlationId` del mensaje y lo usan para loguear.
 
-class Logger {
-  runWithCorrelationId<T>(correlationId: string, fn: () => T): T {
-    return asyncLocalStorage.run({ correlationId }, fn);
-  }
+Resultado: es posible seguir una request completa en los logs filtrando por un solo `correlationId`, incluso si pasó por 3 servicios HTTP y 2 consumers de RabbitMQ.
 
-  private formatLog(level: LogLevel, message: string, data?: any): LogEntry {
-    return {
-      timestamp: new Date().toISOString(),
-      level,
-      message,
-      correlationId: this.getCorrelationId(),
-      service: this.service,
-      ...(data && { data })
-    };
-  }
-}
-```
+### 3. `/health` vs `/metrics`
 
-**Formato de log**:
+- `/health`: endpoint muy liviano, pensado para Nginx y futuros probes (solo indica “up/down” y checks básicos).
+- `/metrics`: endpoint más pesado que puede realizar llamadas a RabbitMQ, Redis, MySQL y construir un snapshot detallado del estado.
 
-Production (JSON):
-```json
-{
-  "timestamp": "2025-11-19T10:30:00.000Z",
-  "level": "info",
-  "message": "GET /api/events 200",
-  "correlationId": "req_1700387400000_abc123",
-  "service": "wlsb-core",
-  "data": { "durationMs": 45 }
-}
-```
+El diseño asume que `/metrics` se invoca esporádicamente (por operadores o herramientas) y no en cada request de usuario.
 
-Development (Human-readable):
-```
-2025-11-19T10:30:00.000Z [INFO] [req_1700387400000_abc123] GET /api/events 200 {"durationMs":45}
-```
-
-**Justificación de AsyncLocalStorage**:
-- Propaga correlationId automáticamente a través de async calls
-- No requiere pasar ID manualmente a cada función
-- Patrón estándar en Node.js para request context
-
-### 3. Middleware de Correlation ID
-
-```typescript
-// wlsb-core/src/app.ts
-app.use((req: Request, res: Response, next: NextFunction) => {
-  const correlationId = req.headers['x-request-id'] as string ||
-                    req.headers['x-correlation-id'] as string ||
-                    `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-
-  req.requestId = correlationId;
-  res.setHeader('X-Correlation-ID', correlationId);
-
-  const startTime = Date.now();
-
-  logger.runWithCorrelationId(correlationId, () => {
-    logger.info(`${req.method} ${req.path}`, {
-      method: req.method,
-      path: req.path,
-      query: req.query,
-      userAgent: req.headers['user-agent']
-    });
-  });
-
-  res.on('finish', () => {
-    const duration = Date.now() - startTime;
-    logger.runWithCorrelationId(correlationId, () => {
-      logger.info(`${req.method} ${req.path} ${res.statusCode}`, {
-        statusCode: res.statusCode,
-        durationMs: duration
-      });
-    });
-  });
-
-  next();
-});
-```
-
-**Comportamiento**:
-1. Acepta ID existente de headers (`x-request-id`, `x-correlation-id`)
-2. Genera ID único si no existe
-3. Devuelve ID en response header
-4. Loguea request entry y response con duración
-
-### 4. Endpoint /metrics
-
-```typescript
-// wlsb-core/src/routes/health.ts
-router.get('/metrics', async (_req: Request, res: Response) => {
-  try {
-    const metrics = await MetricsService.collect();
-    res.json(metrics);
-  } catch (error) {
-    res.status(500).json({
-      error: 'Failed to collect metrics',
-      message: (error as Error).message
-    });
-  }
-});
-```
-
-**Acceso via Nginx**:
-```nginx
-location /core/metrics {
-    set $core_backend "http://core:3001";
-    proxy_pass $core_backend/metrics;
-    proxy_connect_timeout 5s;
-    proxy_next_upstream error timeout;
-}
-```
-
-## Ejemplo de Respuesta /metrics
-
-```json
-{
-  "timestamp": "2025-11-19T10:30:00.000Z",
-  "uptime_seconds": 3600,
-  "node_env": "development",
-  "rabbitmq": {
-    "connected": true,
-    "queues": [
-      {
-        "name": "lso.incoming.queue",
-        "messages_ready": 0,
-        "messages_unacked": 0,
-        "consumers": 2
-      },
-      {
-        "name": "notification.queue",
-        "messages_ready": 5,
-        "messages_unacked": 1,
-        "consumers": 1
-      }
-    ]
-  },
-  "redis": {
-    "connected": true,
-    "used_memory_human": "1.10M",
-    "connected_clients": 7,
-    "keys_count": 42,
-    "hit_rate": 85.5
-  },
-  "mysql": {
-    "connected": true,
-    "pool_size": 10,
-    "pool_available": 8,
-    "pool_waiting": 0
-  },
-  "workers": {
-    "outbox_publisher": {
-      "status": "running",
-      "last_run": "2025-11-19T10:29:57.000Z"
-    },
-    "audit_worker": {
-      "status": "running",
-      "last_run": "2025-11-19T10:29:58.000Z"
-    }
-  }
-}
-```
-
-## Alternativas Consideradas
+## Alternativas consideradas
 
 ### Alternativa 1: Prometheus + Grafana
 
-**Rechazada para MVP**:
-- Mayor complejidad de infraestructura
-- Requiere configurar exporters, scraping, dashboards
-- Overhead adicional
+- **Ventajas**: scraping periódico de métricas, almacenamiento time-series, dashboards y alertas.
+- **Rechazada por ahora**: complejidad operativa extra (exporters, configuración, dashboards) y sobrecarga innecesaria para el alcance académico actual.
 
-**Para futuro**: Cuando el sistema crezca, migrar a Prometheus:
-```typescript
-// Futuro: prometheus-client
-const httpRequestDuration = new Histogram({
-  name: 'http_request_duration_seconds',
-  help: 'Duration of HTTP requests'
-});
-```
+Se deja como evolución natural cuando la app requiera monitoreo continuo y alertas automáticas.
 
-### Alternativa 2: ELK Stack para logs
+### Alternativa 2: ELK (Elasticsearch + Logstash + Kibana)
 
-**Rechazada para MVP**:
-- Elasticsearch, Logstash, Kibana requieren recursos significativos
-- JSON logs son suficientes para grep/jq analysis
+- **Ventajas**: centralización de logs, búsquedas avanzadas, dashboards.
+- **Rechazada para MVP**: coste de infraestructura y configuración elevado; JSON logs + `grep`/`jq` son suficientes en este contexto.
 
-**Para futuro**: Cuando volumen de logs justifique infraestructura dedicada.
+### Alternativa 3: APM comercial (Datadog, New Relic, etc.)
 
-### Alternativa 3: APM comercial (DataDog, New Relic)
-
-**Rechazada**:
-- Costo por host
-- Dependencia de servicio externo
-- Overkill para sistema actual
+- **Ventajas**: trazas, métricas, logs y alertas integradas.
+- **Rechazada**: licenciamiento, dependencia de terceros y sobre-dimensionado para el proyecto.
 
 ## Consecuencias
 
 ### Positivas
 
-1. **Visibilidad completa**: Un endpoint muestra todo el sistema
-2. **Debugging facilitado**: Correlation ID permite seguir requests
-3. **Detección proactiva**: Métricas revelan problemas antes de fallas
-4. **Logs parseables**: JSON permite análisis automatizado
-5. **Bajo overhead**: Recolección solo cuando se solicita
+- **Visibilidad básica pero completa**  
+  Hay un lugar claro (`/metrics`) donde ver la salud de colas, caché, base de datos y workers sin necesidad de acceder manualmente a cada herramienta.
+
+- **Debugging distribuido más simple**  
+  El uso de `correlationId` permite reconstruir el recorrido de una request a través de múltiples servicios y consumidores de mensajes.
+
+- **Detección temprana de problemas**  
+  Colas creciendo, `hit_rate` bajo en Redis, pool de MySQL exhausto o falta de consumers se detectan inspeccionando métricas, antes de llegar a un downtime total.
+
+- **Logs parseables y automatizables**  
+  El formato JSON posibilita usar herramientas como `jq`, futuros pipelines de logs o integración con ELK sin cambios en el código.
+
+- **Bajo overhead y complejidad**  
+  No se introduce Prometheus, ELK ni APM; el sistema de métricas vive dentro de la propia aplicación y se consulta “on demand”.
 
 ### Negativas
 
-1. **Polling manual**: Sin alertas automáticas
-   - **Mitigación futura**: Integrar con alerting system
-2. **Worker metrics limitados**: Solo status básico
-   - **Mitigación**: Agregar métricas detalladas de procesamiento
-3. **Sin histórico**: Métricas son snapshot actual
-   - **Mitigación futura**: Time-series database
+- **Sin time-series ni alertas automáticas**  
+  Las métricas son snapshots puntuales; no hay histórico ni alertas configuradas. La detección de problemas depende de inspecciones manuales o scripts ad-hoc.
 
-## Uso Recomendado
+- **Cobertura limitada de métricas**  
+  El MVP se centra en colas, caché y pool; no cubre en detalle CPU, memoria por proceso o métricas de sistema operativo. Sería necesario complementarlo con herramientas externas.
 
-### Monitoreo Manual
-```bash
-# Ver todas las métricas
-curl -s http://localhost:80/core/metrics | jq
+- **Coste de mantenimiento de código de métricas**  
+  La lógica de recolección (RabbitMQ HTTP API, Redis INFO, pools de Sequelize, etc.) vive en el código, y hay que mantenerla si cambian endpoints o librerías.
 
-# Ver solo colas RabbitMQ
-curl -s http://localhost:80/core/metrics | jq '.rabbitmq.queues'
+- **Riesgo de endpoints pesados**  
+  Si `/metrics` realiza demasiadas operaciones costosas (p. ej. muchos `SCAN` en Redis), podría volverse lento. Hay que usarlo con moderación y optimizar si se vuelve un cuello de botella.
 
-# Ver hit rate de Redis
-curl -s http://localhost:80/core/metrics | jq '.redis.hit_rate'
-```
+## Uso recomendado
 
-### Debugging con Correlation ID
-```bash
-# Buscar logs de una request específica
-grep "req_1700387400000_abc123" logs/*.log | jq
+- **Operaciones**:
+  - `curl http://nginx/core/metrics | jq` para snapshot global del Core e infraestructura.
+  - Revisar colas RabbitMQ, `hit_rate` de Redis y pool de MySQL como primeros indicadores de problemas.
 
-# En producción (JSON logs)
-cat app.log | jq 'select(.correlationId == "req_1700387400000_abc123")'
-```
-
-### Health Check vs Metrics
-- `/health`: Rápido, para load balancers y k8s probes
-- `/metrics`: Detallado, para debugging y monitoring dashboards
-
-## Métricas de Alerta Sugeridas
-
-| Métrica | Umbral Warning | Umbral Critical |
-|---------|---------------|-----------------|
-| Queue messages_ready | > 100 | > 1000 |
-| Queue consumers | < 2 | 0 |
-| Redis hit_rate | < 70% | < 50% |
-| Redis memory | > 100MB | > 500MB |
-| MySQL pool_waiting | > 0 | > 5 |
-| MySQL pool_available | < 2 | 0 |
-
-## Referencias
-
-- [Node.js AsyncLocalStorage](https://nodejs.org/api/async_context.html)
-- [RabbitMQ Management HTTP API](https://www.rabbitmq.com/management.html)
-- [Redis INFO command](https://redis.io/commands/info/)
-- [Sequelize Connection Pool](https://sequelize.org/docs/v6/other-topics/connection-pool/)
-- ADR-012: Nginx + Docker Replicas
-- ADR-013: Performance Tuning
-- Código fuente:
-  - `wlsb-core/src/services/MetricsService.ts`
-  - `wlsb-core/src/utils/logger.ts`
-  - `wlsb-core/src/routes/health.ts`
-  - `wlsb-core/src/app.ts`
+- **Debugging**:
+  - Extraer un `X-Correlation-ID` de una respuesta o de logs.
+  - Usar `grep`/`jq` para filtrar todos los logs de todos los servicios por ese `correlationId` y reconstruir la traza.
 
 ---
 
-**Última actualización**: 2025-11-19
-**Autor**: Equipo WLSB
-**Estado**: Aceptado
+**Última actualización:** 2025-11-19  
+**Autor:** Equipo WLSB  
+**Estado:** Aceptado

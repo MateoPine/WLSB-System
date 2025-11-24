@@ -1,338 +1,35 @@
-# ADR-010: Nginx como Reverse Proxy
+# ADR 10: Nginx como Reverse Proxy
 
-## Estado
-**Aceptado** - 2025-11-07
+El sistema WLSB expone múltiples servicios HTTP: Web API (puerto 3000), Core (puerto 3001), Notification Service (puerto 3002), LSO Generator (puerto 3004), LSO Adapter (puerto 3003), y Payment Service (puerto 3005). Sin reverse proxy, los clientes necesitarían conocer múltiples puertos y gestionar conexiones directas a cada uno.
 
-## Contexto
-
-El sistema WLSB expone múltiples servicios HTTP:
-- Web API (puerto 3000)
-- Core (puerto 3001)
-- Notification Service (puerto 3002)
-- LSO Generator (puerto 3004)
-- LSO Adapter (puerto 3003)
-
-### Problema
-
-Sin reverse proxy, los clientes necesitarían conocer múltiples puertos y gestionar conexiones directas:
-
-```
-Cliente → http://localhost:3000/api/bets
-Cliente → http://localhost:3001/events
-Cliente → http://localhost:3002/health
-```
-
-**Problemas**:
-- ❌ Múltiples puertos expuestos a internet
-- ❌ No hay single entry point
-- ❌ Sin rate limiting centralizado
-- ❌ CORS debe configurarse en cada servicio
-- ❌ No se puede hacer load balancing fácilmente
-- ❌ SSL/TLS debe configurarse en cada servicio
-
-### Requisitos
-
-- **Single entry point**: Puerto 80 para todo
-- **Routing**: `/api/*` → Web API, `/core/*` → Core
-- **Load balancing**: Preparado para múltiples réplicas
-- **Rate limiting**: 100 req/s por IP
-- **Compression**: Gzip para responses grandes
-- **Security headers**: X-Frame-Options, X-Content-Type-Options
-- **Healthchecks**: Monitoring de backends
+Los problemas sin reverse proxy son: múltiples puertos expuestos a internet, no hay single entry point, sin rate limiting centralizado, CORS debe configurarse en cada servicio, no se puede hacer load balancing fácilmente, y SSL/TLS debe configurarse en cada servicio. Los requisitos son: single entry point en puerto 80, routing (/api/* → Web API, /core/* → Core), load balancing preparado para múltiples réplicas, rate limiting de 5000 req/s por IP, compression gzip para responses grandes, security headers (X-Frame-Options, X-Content-Type-Options), y healthchecks de backends.
 
 ## Decisión
 
-**Usar Nginx Alpine como reverse proxy**
+Nosotros usaremos Nginx Alpine como reverse proxy. Configuraremos upstreams para load balancing con algoritmo least_conn y keepalive connections (32 para web-api, 64 para core). Implementaremos rate limiting de 5000 req/s por IP con burst de 20 requests usando limit_req_zone. Configuraremos proxy settings con timeouts de 60s, headers apropiados (X-Real-IP, X-Forwarded-For, X-Forwarded-Proto, X-Request-ID), y buffering. Habilitaremos gzip compression para tipos de contenido comunes. Agregaremos security headers automáticos (X-Frame-Options, X-Content-Type-Options, X-XSS-Protection). El routing será /api/* → web-api-1:3000 y web-api-2:3000 (2 réplicas), /internal/* → core:3001 (2 réplicas con deploy.replicas), /health → nginx healthcheck, /core/health y /core/metrics → core monitoring.
 
-### Arquitectura
+## Justificación
 
-```
-Internet (Port 80)
-        ↓
-┌────────────────────────────────────┐
-│   NGINX (Container: wlsb-nginx)    │
-│         Alpine Linux               │
-├────────────────────────────────────┤
-│  Location /api/*                   │
-│    → proxy_pass web_api_backend    │
-│                                    │
-│  Location /core/*                  │
-│    → proxy_pass core_backend       │
-│                                    │
-│  Location /health                  │
-│    → return 200 "healthy"          │
-└────────────────────────────────────┘
-        │                │
-        ▼                ▼
-┌──────────────┐  ┌──────────────┐
-│   Web API    │  │     Core     │
-│  :3000       │  │   :3001      │
-└──────────────┘  └──────────────┘
-```
+Rechazamos PM2 como Process Manager porque no es un reverse proxy, solo gestiona procesos Node.js; no puede hacer routing HTTP como /api/* → Web API; no tiene rate limiting (requiere express-rate-limit); es single-machine y no distribuye carga entre containers Docker. PM2 sería útil para desarrollo local pero no para producción dockerizada.
 
-### Configuración Implementada
+Nginx ofrece single entry point (puerto 80 único para clientes, simplifica firewall rules), load balancing preparado (least_conn algoritmo ready, agregar réplicas es añadir línea en upstream), rate limiting centralizado (100 req/s por IP sin código en cada servicio), performance (10k+ concurrent connections, gzip reduce bandwidth), security (headers automáticos, backend services no expuestos directamente), y monitoring (/nginx_status muestra métricas, healthcheck integrado).
 
-#### 1. Upstreams (Load Balancing)
+## Estado
 
-```nginx
-# nginx/conf.d/default.conf
-upstream web_api_backend {
-    least_conn;  # Load balancing algorithm
-    server web-api:3000 max_fails=3 fail_timeout=30s;
-    # Future: server web-api-2:3000;
-    keepalive 32;
-}
-
-upstream core_backend {
-    least_conn;
-    server core:3001 max_fails=3 fail_timeout=30s;
-    keepalive 32;
-}
-```
-
-#### 2. Rate Limiting
-
-```nginx
-# nginx/conf.d/default.conf
-limit_req_zone $binary_remote_addr zone=api_limit:10m rate=100r/s;
-
-server {
-    location /api/ {
-        limit_req zone=api_limit burst=20 nodelay;
-
-        proxy_pass http://web_api_backend;
-    }
-}
-```
-
-**Configuración**:
-- Rate: 100 requests/segundo por IP
-- Burst: Permite hasta 20 requests extra en spike
-- Zone: 10MB de memoria (suficiente para ~160k IPs)
-
-#### 3. Proxy Configuration
-
-```nginx
-location /api/ {
-    # Timeout settings
-    proxy_connect_timeout 60s;
-    proxy_send_timeout 60s;
-    proxy_read_timeout 60s;
-
-    # Headers
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-
-    # Buffering
-    proxy_buffering on;
-    proxy_buffer_size 4k;
-    proxy_buffers 8 4k;
-
-    proxy_pass http://web_api_backend;
-}
-```
-
-#### 4. Compression
-
-```nginx
-# nginx/nginx.conf
-gzip on;
-gzip_vary on;
-gzip_min_length 1024;
-gzip_comp_level 6;
-gzip_types
-    text/plain
-    text/css
-    text/xml
-    text/javascript
-    application/json
-    application/javascript
-    application/xml+rss
-    application/atom+xml
-    image/svg+xml;
-```
-
-#### 5. Security Headers
-
-```nginx
-# nginx/nginx.conf
-add_header X-Frame-Options "SAMEORIGIN" always;
-add_header X-Content-Type-Options "nosniff" always;
-add_header X-XSS-Protection "1; mode=block" always;
-```
-
-### Routing Table
-
-| Path | Upstream | Descripción |
-|------|----------|-------------|
-| `/api/*` | web-api:3000 | Gateway público |
-| `/core/*` | core:3001 | Business logic (interno) |
-| `/health` | nginx | Healthcheck de nginx |
-| `/nginx_status` | nginx | Métricas internas |
-
-## Alternativas Consideradas
-
-### Alternativa 1: PM2 como Process Manager
-
-```javascript
-// ecosystem.config.js
-module.exports = {
-  apps: [
-    { name: 'web-api', script: './wlsb-web-api/dist/index.js', instances: 4 },
-    { name: 'core', script: './wlsb-core/dist/index.js', instances: 2 }
-  ]
-};
-```
-
-**Rechazada por**:
-- ❌ **No es reverse proxy**: PM2 solo gestiona procesos Node.js
-- ❌ **Sin routing HTTP**: No puede hacer `/api/*` → Web API
-- ❌ **Sin rate limiting**: Requiere librería adicional (express-rate-limit)
-- ❌ **Single-machine**: PM2 no distribuye carga entre containers Docker
-- ✅ **Ventaja**: Útil para desarrollo local (no para producción dockerizada)
-
-**Nota**: PM2 es un process manager, no un proxy. Sirve para ejecutar múltiples instancias de una app Node.js en una sola máquina, pero no resuelve el problema de routing HTTP entre servicios.
+Aceptado
 
 ## Consecuencias
 
-### Positivas ✅
+*Positivas:*
+- Single entry point: Puerto 80 único para clientes; simplifica firewall rules
+- Load balancing preparado: least_conn algoritmo ready; agregar réplicas = añadir línea en upstream
+- Rate limiting centralizado: 100 req/s por IP; no requiere código en cada servicio
+- Performance: Nginx maneja 10k+ concurrent connections; gzip reduce bandwidth
+- Security: Headers de seguridad automáticos; backend services no expuestos directamente
+- Monitoring: /nginx_status muestra métricas; healthcheck integrado
 
-1. **Single entry point**:
-   - Puerto 80 único para clientes
-   - Simplifica firewall rules
-
-2. **Load balancing preparado**:
-   - `least_conn` algoritmo ready
-   - Agregar réplicas = añadir línea en upstream
-
-3. **Rate limiting centralizado**:
-   - 100 req/s por IP
-   - No requiere código en cada servicio
-
-4. **Performance**:
-   - Nginx maneja 10k+ concurrent connections
-   - Gzip reduce bandwidth
-
-5. **Security**:
-   - Headers de seguridad automáticos
-   - Backend services no expuestos directamente
-
-6. **Monitoring**:
-   - `/nginx_status` muestra métricas
-   - Healthcheck integrado
-
-### Negativas ❌
-
-1. **Single Point of Failure**:
-   - Si Nginx cae, todo el sistema es inaccesible
-   - **Mitigado**: Restart policy + healthcheck
-
-2. **Latency adicional**:
-   - Proxy add ~1-5ms por request
-   - **Aceptable**: Overhead mínimo
-
-3. **Configuración adicional**:
-   - Archivos nginx.conf y default.conf
-   - **Mitigado**: Bien documentado
-
-4. **Debugging más complejo**:
-   - Logs en Nginx + logs en backend
-   - **Mitigado**: Access logs con $request_id
-
-## Docker Compose Configuration
-
-```yaml
-# docker-compose.yml
-nginx:
-  image: nginx:alpine
-  container_name: wlsb-nginx
-  restart: unless-stopped
-  ports:
-    - "80:80"
-  volumes:
-    - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-    - ./nginx/conf.d:/etc/nginx/conf.d:ro
-  depends_on:
-    web-api:
-      condition: service_healthy
-    core:
-      condition: service_healthy
-  healthcheck:
-    test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80/health"]
-    interval: 10s
-    timeout: 3s
-    retries: 3
-  networks:
-    - wlsb-network
-```
-
-## Load Balancing (Future)
-
-```nginx
-# Configuración para múltiples réplicas
-upstream web_api_backend {
-    least_conn;
-    server web-api-1:3000 weight=1;
-    server web-api-2:3000 weight=1;
-    server web-api-3:3000 weight=1;
-    keepalive 32;
-}
-
-# Docker Compose para réplicas
-docker-compose up --scale web-api=3
-```
-
-## Monitoring
-
-### Access Logs
-```nginx
-log_format main '$remote_addr - $remote_user [$time_local] "$request" '
-                '$status $body_bytes_sent "$http_referer" '
-                '"$http_user_agent" "$http_x_forwarded_for" '
-                'rt=$request_time';
-
-access_log /var/log/nginx/access.log main;
-```
-
-### Metrics Endpoint
-```nginx
-location /nginx_status {
-    stub_status on;
-    access_log off;
-    allow 127.0.0.1;  # Solo localhost
-    deny all;
-}
-```
-
-**Output**:
-```
-Active connections: 42
-server accepts handled requests
- 1000 1000 5000
-Reading: 0 Writing: 1 Waiting: 41
-```
-
-## Referencias
-
-- [Nginx Documentation](https://nginx.org/en/docs/)
-- [Nginx as Reverse Proxy](https://docs.nginx.com/nginx/admin-guide/web-server/reverse-proxy/)
-- [Nginx Rate Limiting](https://www.nginx.com/blog/rate-limiting-nginx/)
-- [Nginx Upstreams](https://nginx.org/en/docs/http/ngx_http_upstream_module.html)
-- Código fuente:
-  - `nginx/nginx.conf`
-  - `nginx/conf.d/default.conf`
-
-## Notas
-
-- Nginx Alpine es imagen ligera (~25MB vs ~140MB de nginx:latest)
-- SSL/TLS se configurará en futuras iteraciones (Certbot + Let's Encrypt)
-- Rate limiting protege contra DoS básicos, no DDoS distribuidos
-- Keepalive connections reduce latency en requests consecutivos
-
----
-
-**Última actualización**: 2025-11-07
-**Autor**: Equipo WLSB
-**Estado**: Aceptado
+*Negativas:*
+- Single Point of Failure: Si Nginx cae, todo el sistema es inaccesible. Mitigado con restart policy + healthcheck en Docker Compose
+- Latency adicional: Proxy agrega ~1-5ms por request. Aceptable porque overhead es mínimo
+- Configuración adicional: Archivos nginx.conf y default.conf. Mitigado con documentación clara
+- Debugging más complejo: Logs en Nginx + logs en backend. Mitigado con access logs que incluyen $request_id

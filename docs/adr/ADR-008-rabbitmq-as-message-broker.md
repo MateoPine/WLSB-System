@@ -1,304 +1,146 @@
-# ADR-008: RabbitMQ como Message Broker
+# ADR 8: RabbitMQ como message broker central
 
-## Estado
-**Aceptado** - 2025-11-07
+La arquitectura multi-servicio de WLSB (ver ADR-004 y ADR-005) requiere mensajería asíncrona robusta para varios flujos clave: patrón Outbox (Core publica eventos de dominio hacia auditoría y notificaciones), pipeline LSO completo (Generator → Adapter Worker → Adapter → LSO Workers), notificaciones hacia Slack (Notification Service), actualizaciones en tiempo real vía SSE (Core → Web API) y registro de eventos auditables en MongoDB.
 
-## Contexto
-
-La arquitectura híbrida de WLSB (ADR-004) requiere mensajería asíncrona para:
-
-1. **Outbox Pattern**: Core publica eventos a auditoría y notificaciones
-2. **LSO Pipeline**: Generator → Adapter Worker → LSO Worker
-3. **Notificaciones**: Eventos de negocio → Slack
-4. **Event Sourcing**: Eventos auditables a MongoDB
-
-### Requisitos
-
-- **Routing flexible**: Diferentes consumers para diferentes tipos de eventos
-- **Retry automático**: ACK/NACK con requeue
-- **Durabilidad**: Mensajes persisten si broker se reinicia
-- **Backpressure**: Prefetch limit para controlar carga
-- **Management UI**: Monitoreo de colas, exchanges, consumers
-- **On-premise**: Sin dependencias cloud (AWS, Azure)
+Los requisitos principales son: routing flexible con distintos consumidores según tipo de evento, soporte de reintentos con ACK/NACK y requeue, durabilidad de mensajes ante reinicios del broker, control de backpressure mediante `prefetch`, uso de dead-letter queues (DLQ) para fallos permanentes, interfaz de administración rica para monitoreo de colas/exchanges/consumidores y ejecución on-premise sin depender de servicios cloud.
 
 ## Decisión
 
-**Usar RabbitMQ 3.12 con management plugin**
+Adoptar **RabbitMQ 3.12** con plugin de management como message broker central del sistema.
 
-### Arquitectura Implementada
+Se definen **tres exchanges principales** que orquestan la comunicación asíncrona:
 
-```
-┌──────────────────────────────────────────────────────────┐
-│                RabbitMQ (Puerto 5672)                    │
-│          Management UI (Puerto 15672)                    │
-├──────────────────────────────────────────────────────────┤
-│                                                           │
-│  Exchange: events.topic (type: topic)                    │
-│    │                                                      │
-│    ├─ binding: audit.# → audit.queue                     │
-│    ├─ binding: notification.# → notifications.queue      │
-│    └─ binding: bet.# → (future consumers)                │
-│                                                           │
-│  Exchange: lso.generator.output (type: direct)           │
-│    └─ binding: fixtures → lso.generator.output.queue     │
-│                                                           │
-│  Exchange: lso.incoming (type: direct)                   │
-│    └─ binding: events → lso.incoming.queue               │
-│                                                           │
-└──────────────────────────────────────────────────────────┘
-         ↑ Publish                    ↓ Consume
-    ┌────┴────┐               ┌───────┴────────┐
-    │Publishers│               │    Consumers   │
-    ├─────────┤               ├────────────────┤
-    │• Core   │               │• Audit Worker  │
-    │  (Outbox)│               │• Notification  │
-    │• LSO    │               │  Service       │
-    │  Adapter│               │• LSO Worker    │
-    └─────────┘               └────────────────┘
-```
+### 1. Exchange `events.topic` (tipo *topic*)
 
-### Exchanges y Queues
+Maneja eventos de dominio del Core (patrón Outbox) y actualizaciones en tiempo real (SSE).
 
-```yaml
-# 1. events.topic - Eventos de negocio
-Exchange: events.topic
-Type: topic
-Bindings:
-  - routing_key: audit.#
-    queue: audit.queue
-  - routing_key: notification.#
-    queue: notifications.queue
+**Routing keys publicadas (ejemplos):**
 
-Ejemplos de routing keys:
-  - audit.bet.placed
-  - audit.wallet.loaded
-  - notification.bet.placed
-  - notification.wallet.loaded
+- `audit.bet.placed`, `audit.bet.won`, `audit.bet.lost` (apuestas)
+- `audit.wallet.loaded` (carga de saldo)
+- `audit.result.set` (resultado de evento deportivo)
+- `audit.reports.generated` (reportes semanales)
+- `audit.filters.created/updated/deleted` (gestión de filtros)
+- `notification.bet.placed`, `notification.wallet.loaded` (notificaciones de negocio)
+- `notification.profitability.report`, `notification.week.report` (rentabilidad)
+- `odds.updated` (actualización de odds para SSE)
+- `result.set` (resultado de eventos para SSE)
 
-# 2. lso.generator.output - Fixtures del generator
-Exchange: lso.generator.output
-Type: direct
-Bindings:
-  - routing_key: fixtures
-    queue: lso.generator.output.queue
+**Bindings:**
 
-# 3. lso.incoming - Eventos LSO firmados
-Exchange: lso.incoming
-Type: direct
-Bindings:
-  - routing_key: events
-    queue: lso.incoming.queue
-```
+- `audit.#` → `audit.queue` (consumido por Audit Worker en Core)
+- `notification.#` → `notifications.queue` (consumido por Notification Service)
+- `odds.updated` → fan-out SSE en Web API (múltiples réplicas)
+- `result.set` → fan-out SSE en Web API (múltiples réplicas)
 
-### Características Utilizadas
+### 2. Exchange `lso.generator.output` (tipo *direct*)
 
-#### 1. ACK/NACK con Requeue
+Pipeline de generación de fixtures deportivos.
 
-```typescript
-// Consumer con manual ACK
-channel.consume('lso.incoming.queue', async (msg) => {
-  try {
-    await processMessage(msg);
-    channel.ack(msg);  // ✅ Success
-  } catch (error) {
-    if (isPermanentError(error)) {
-      channel.nack(msg, false, false);  // ❌ Discard (DLQ)
-    } else {
-      channel.nack(msg, false, true);   // 🔄 Requeue para retry
-    }
-  }
-}, { noAck: false });
-```
+- Routing key: `fixtures`  
+- Binding: `fixtures` → `lso.generator.output.queue` (consumido por LSO Adapter Worker)
 
-#### 2. Prefetch Limit (Backpressure)
+Flujo: **LSO Generator** publica fixtures → **LSO Adapter Worker** consume y envía al Adapter para firma JWS.
 
-```typescript
-await channel.prefetch(10);  // Max 10 mensajes sin ACK
-```
+### 3. Exchange `lso.incoming` (tipo *direct*)
 
-**Beneficio**: Worker lento no recibe más mensajes hasta procesar los actuales.
+Pipeline de procesamiento de mensajes LSO firmados.
 
-#### 3. Durabilidad
+- Routing key: `events`  
+- Binding: `events` → `lso.incoming.queue` (consumido por LSO Workers; 2 réplicas × 2 workers PM2)
 
-```typescript
-// Queue durable
-await channel.assertQueue('lso.incoming.queue', {
-  durable: true  // Persiste en disco
-});
+Flujo: **LSO Adapter** firma mensajes → publica en `lso.incoming` → **LSO Workers** consumen aplicando verificación JWS, anti-replay en Redis y locks distribuidos antes de escribir en MySQL.
 
-// Mensaje persistente
-channel.publish(exchange, routingKey, buffer, {
-  persistent: true
-});
-```
+### Configuración de colas
 
-#### 4. Topic Routing
+Todas las colas se configuran como durables (`durable: true`) y los mensajes como persistentes (`persistent: true`) para garantizar supervivencia ante reinicios del broker. Los consumidores utilizan:
 
-```typescript
-// Publisher
-channel.publish('events.topic', 'audit.bet.placed', data);
-channel.publish('events.topic', 'notification.bet.placed', data);
+- **ACK/NACK manual con requeue** para reintentos automáticos en errores transitorios (timeouts, deadlocks, fallos de red)
+- **Prefetch limitado** (5–10 mensajes por worker) para aplicar backpressure y proteger workers lentos
+- **DLQ** (dead-lettering) a través de estrategias de requeue limitado y colas dedicadas para mensajes con fallos permanentes
 
-// Consumer 1: Solo auditoría
-channel.bindQueue('audit.queue', 'events.topic', 'audit.#');
+## Justificación
 
-// Consumer 2: Solo notificaciones
-channel.bindQueue('notifications.queue', 'events.topic', 'notification.#');
-```
+Se evaluó y descartó usar BullMQ (Redis-based) como mecanismo principal de colas:
 
-## Alternativas Consideradas
+- No ofrece routing por topic de forma nativa, lo que obliga a multiplicar colas para cubrir escenarios con varios consumidores.
+- No dispone de una abstracción de exchanges ni de un modelo tan expresivo para pub/sub como AMQP.
+- Funcionalidades avanzadas como DLQ y colas con prioridad son más limitadas o exigen lógica adicional.
+- La interfaz de administración es menos completa que la Management UI de RabbitMQ.
 
-### Alternativa 1: BullMQ (Redis-based)
+BullMQ sería razonable si solo se necesitaran colas sencillas apoyadas en Redis, pero en WLSB se requiere una backbone de eventos con routing complejo y soporte explícito para patrones como Outbox y pipelines LSO.
 
-```typescript
-// Bull queue con Redis
-const queue = new Queue('lso-processing', {
-  connection: { host: 'redis', port: 6379 }
-});
+RabbitMQ, en cambio:
 
-queue.add('process-event', eventData);
-```
+- Proporciona routing flexible mediante exchanges `topic` y `direct`.
+- Soporta reintentos sin lógica custom usando NACK + requeue.
+- Ofrece una Management UI muy completa para monitorear colas, exchanges y consumidores en tiempo real.
+- Garantiza durabilidad de mensajes en disco, sobreviviendo a reinicios del broker.
+- Permite controlar backpressure vía `prefetch`, evitando que workers saturados colapsen el sistema.
+- Implementa el protocolo estándar AMQP 0-9-1, con amplia adopción, tooling maduro y buena documentación.
 
-**Rechazada por**:
-- ❌ **Sin topic routing nativo**: Requiere múltiples queues para diferentes consumers
-- ❌ **Sin exchanges**: No hay abstracción para pub/sub patterns
-- ❌ **Menos features**: No tiene dead letter queues, priority queues nativas
-- ❌ **Menos tooling**: No tiene Management UI comparable a RabbitMQ
-- ✅ **Ventaja**: Más simple si ya tienes Redis (no aplica - ya tenemos RabbitMQ workers)
+Dado que el volumen esperado es moderado (< 1.000 mensajes/segundo), la menor velocidad teórica frente a soluciones basadas en Redis no representa un problema en este contexto.
+
+## Estado
+
+Aceptado
 
 ## Consecuencias
 
-### Positivas ✅
+**Positivas**
 
-1. **Routing flexible**:
-   - Topic exchanges permiten patrones como `audit.#`, `notification.bet.#`
-   - Un mensaje puede ir a múltiples queues
+- **Routing flexible con topic exchanges**  
+  `events.topic` permite patrones como `audit.#` y `notification.#`, enviando un mismo evento a múltiples consumidores (Audit Worker, Notification Service, Web API para SSE) sin acoplar productores a consumidores específicos.
 
-2. **Retry automático**:
-   - NACK + requeue para errores temporales
-   - Sin código custom de retry
+- **Desacoplamiento entre servicios**  
+  - Core publica eventos de dominio vía Outbox sin conocer quién los consume.  
+  - Web API recibe actualizaciones de odds/resultados desde RabbitMQ y las reenvía vía SSE sin hacer llamadas síncronas al Core.  
+  - Notification Service consume eventos sin bloquear el flujo de negocio.  
+  - El pipeline LSO (Generator → Adapter Worker → Adapter → LSO Workers) opera de forma completamente asíncrona.
 
-3. **Management UI excelente**:
-   - Monitoreo de queues en tiempo real
-   - Ver mensajes sin consumir
-   - Purge manual de queues
-   - Accesible en `http://localhost:15672`
+- **Reintentos automáticos sin lógica ad-hoc**  
+  El uso de ACK/NACK con requeue permite que errores transitorios (timeouts de MySQL, deadlocks temporales) se reintenten automáticamente sin repetir lógica de retry en cada worker.
 
-4. **Durabilidad**:
-   - Mensajes persisten en disco
-   - Sobreviven a restart de RabbitMQ
+- **Backpressure y protección frente a sobrecarga**  
+  El `prefetch` configurado en los consumidores (p. ej. 5 mensajes por LSO Worker) evita que estos reciban más mensajes de los que pueden procesar, protegiendo memoria y evitando fallas en cascada.
 
-5. **Backpressure control**:
-   - Prefetch limit previene overload de workers
-   - Workers lentos no colapsan el sistema
+- **Visibilidad operativa**  
+  La Management UI (puerto 15672) permite:  
+  - Ver tasas de consumo y mensajes en cola en tiempo real.  
+  - Detectar cuellos de botella (por ejemplo, acumulación en `lso.incoming.queue`).  
+  - Realizar acciones manuales (purge, requeue) en entornos de testing o incidentes.  
 
-6. **Estándar de industria**:
-   - AMQP 0-9-1 protocol
-   - Amplia adopción, mucha documentación
+- **Durabilidad y soporte al patrón Outbox**  
+  Colas durables + mensajes persistentes garantizan que eventos críticos (apuestas, cargas de saldo, resultados) sobreviven a reinicios del broker. El patrón Outbox asegura at-least-once delivery desde el Core incluso si RabbitMQ tiene fallos transitorios.
 
-### Negativas ❌
+- **Soporte directo para SSE en tiempo real**  
+  Eventos `odds.updated` y `result.set` se publican en `events.topic`, RabbitMQ hace fan-out a las réplicas de Web API y estas retransmiten vía SSE a los clientes conectados, evitando polling periódico.
 
-1. **Infraestructura adicional**:
-   - Otro servicio que deployar y monitorear
-   - Usa ~500MB RAM con cargas moderadas
-   - **Mitigado**: Docker Compose orquesta todo
+**Negativas**
 
-2. **Curva de aprendizaje**:
-   - Conceptos: exchanges, queues, bindings, routing keys
-   - **Mitigado**: Documentación y ADRs
+- **Single Point of Failure (SPOF)**  
+  En modo single-node, RabbitMQ es un SPOF. Si el broker cae:  
+  - El Core no puede publicar el Outbox (los eventos se acumulan en MySQL).  
+  - LSO Workers dejan de procesar fixtures.  
+  - Notification Service no envía notificaciones.  
+  - Web API no recibe nuevas actualizaciones para SSE.  
 
-3. **Performance lower que Redis**:
-   - RabbitMQ: ~10-50k msgs/s
-   - Redis (BullMQ): ~100k+ msgs/s
-   - **Aceptable**: Nuestro volumen es <1k msgs/s
+  *Mitigación aceptada:* para el contexto académico se asume este riesgo; en producción se necesitaría un cluster RabbitMQ con quorum queues.
 
-4. **Network partition complexity**:
-   - Split-brain scenarios requieren configuration
-   - **No aplica**: Single-node deployment
+- **Más infraestructura a operar**  
+  Se suma un servicio adicional a desplegar, monitorear y respaldar (Docker Compose, health checks, configuración, logs). El broker consume memoria adicional (~500 MB bajo carga moderada).  
 
-## Configuración
+- **Curva de aprendizaje**  
+  El equipo debe entender exchanges, queues, bindings, routing keys, semántica de ACK/NACK, `prefetch`, durabilidad vs rendimiento, etc. Se mitiga con este ADR, documentación interna y ejemplos en código.
 
-```yaml
-# docker-compose.yml
-rabbitmq:
-  image: rabbitmq:3.12-management
-  container_name: wlsb-rabbitmq
-  restart: unless-stopped
-  environment:
-    RABBITMQ_DEFAULT_USER: wlsb
-    RABBITMQ_DEFAULT_PASS: wlsb_rabbitmq_password
-  ports:
-    - "5672:5672"    # AMQP protocol
-    - "15672:15672"  # Management UI
-  volumes:
-    - rabbitmq_data:/var/lib/rabbitmq
-  healthcheck:
-    test: ["CMD", "rabbitmq-diagnostics", "ping"]
-    interval: 10s
-    timeout: 5s
-    retries: 5
-```
+- **Mayor complejidad de debugging distribuido**  
+  Problemas pueden aparecer en distintos puntos: publicaciones fallidas, consumidores que reintentan indefinidamente, mensajes inválidos atascados, particiones de red, etc. Se necesita logging estructurado, correlación por `X-Request-ID` y uso activo de la Management UI.
 
-### Consumers Configurados
+- **Overhead de serialización/deserialización**  
+  Cada mensaje implica serializar JSON, transmitir vía AMQP y deserializar en el consumidor, añadiendo unos milisegundos frente a llamadas directas en memoria. Para eventos asíncronos (auditoría, notificaciones, LSO) es aceptable, pero no sería adecuado para flujos ultra-latency-sensitive.
 
-| Service | Queue | Prefetch | Función |
-|---------|-------|----------|---------|
-| Audit Worker | audit.queue | 5 | Persiste eventos en MongoDB |
-| Notification Service | notifications.queue | 10 | Envía a Slack |
-| LSO Worker | lso.incoming.queue | 10 | Procesa eventos LSO |
-| LSO Adapter Worker | lso.generator.output.queue | 1 | Firma fixtures |
+- **Gestión de mensajes con errores permanentes**  
+  Sin configuración explícita de DLQ, mensajes con errores no transitorios podrían reintentarse indefinidamente. Actualmente se confía en límites de requeue y manejo manual desde la UI; como mejora futura se plantea configurar DLQs con `x-dead-letter-exchange` y políticas de retry bien definidas.
 
-## Monitoreo
-
-### Management UI
-- URL: `http://localhost:15672`
-- User: `wlsb`
-- Password: `wlsb_rabbitmq_password`
-
-### Métricas Claves
-- Queue depth (mensajes pendientes)
-- Consumer count por queue
-- Publish rate / Consume rate
-- Message acknowledgement rate
-
-### Alertas Recomendadas
-- Queue depth > 1000 mensajes (backlog)
-- Consumer count = 0 (worker caído)
-- Publish rate > 100 msgs/s (tráfico anómalo)
-
-## Dead Letter Queues (Future)
-
-```typescript
-// Config DLQ (no implementado aún)
-await channel.assertQueue('lso.incoming.queue', {
-  durable: true,
-  deadLetterExchange: 'dlx',
-  deadLetterRoutingKey: 'lso.incoming.dlq'
-});
-```
-
-**Uso**: Mensajes que fallan después de N reintentos van a DLQ para análisis manual.
-
-## Referencias
-
-- [RabbitMQ Documentation](https://www.rabbitmq.com/documentation.html)
-- [AMQP 0-9-1 Protocol](https://www.rabbitmq.com/amqp-0-9-1-reference.html)
-- [RabbitMQ Reliability Guide](https://www.rabbitmq.com/reliability.html)
-- [Exchanges and Routing](https://www.rabbitmq.com/tutorials/amqp-concepts.html)
-- Código fuente:
-  - `wlsb-core/src/config/rabbitmq.ts`
-  - `wlsb-core/src/workers/outboxPublisher.ts`
-  - `notification-service/src/services/rabbitmq.service.ts`
-
-## Notas
-
-- RabbitMQ NO se usa para comunicación síncrona (ver ADR-004)
-- Topic exchanges permiten añadir nuevos consumers sin modificar publishers
-- Prefetch de 1 en LSO Adapter Worker porque firmado JWS es intensivo
-- Durability activada en producción, opcional en development
-
----
-
-**Última actualización**: 2025-11-07
-**Autor**: Equipo WLSB
-**Estado**: Aceptado
+- **Rendimiento inferior a colas basadas en Redis**  
+  RabbitMQ ofrece throughput del orden de 10–50k mensajes/s en hardware estándar, frente a >100k msgs/s posible con Redis. Para el volumen previsto en WLSB (<1k msgs/s) esto no es limitante, pero sí sería un factor a considerar en escenarios de escalado extremo.
