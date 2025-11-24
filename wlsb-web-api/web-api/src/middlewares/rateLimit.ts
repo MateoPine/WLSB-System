@@ -97,34 +97,34 @@ export function rateLimit(options: RateLimitOptions) {
  * Rate limiters pre-configurados
  */
 
-// Rate limit general (100 requests por minuto por IP)
+// Rate limit general (5000 requests por minuto por IP - ajustado para load testing)
 export const generalRateLimit = rateLimit({
   windowMs: 60 * 1000, // 1 minuto
-  maxRequests: 100,
+  maxRequests: 5000,
   keyPrefix: 'general',
   message: 'Too many requests from this IP, please try again in a minute'
 });
 
-// Rate limit para bets (20 apuestas por minuto por usuario)
+// Rate limit para bets (1000 apuestas por minuto por usuario - ajustado para load testing)
 export const betsRateLimit = rateLimit({
   windowMs: 60 * 1000, // 1 minuto
-  maxRequests: 20,
+  maxRequests: 1000,
   keyPrefix: 'bets',
-  message: 'Too many bets, please slow down. Maximum 20 bets per minute'
+  message: 'Too many bets, please slow down. Maximum 1000 bets per minute'
 });
 
-// Rate limit para wallet load (5 cargas por minuto por usuario)
+// Rate limit para wallet load (200 cargas por minuto por usuario - ajustado para load testing)
 export const walletLoadRateLimit = rateLimit({
   windowMs: 60 * 1000, // 1 minuto
-  maxRequests: 5,
+  maxRequests: 200,
   keyPrefix: 'wallet-load',
-  message: 'Too many wallet load attempts. Maximum 5 per minute'
+  message: 'Too many wallet load attempts. Maximum 200 per minute'
 });
 
-// Rate limit para auth (10 logins por minuto por IP)
+// Rate limit para auth (500 logins por minuto por IP - ajustado para load testing)
 export const authRateLimit = rateLimit({
   windowMs: 60 * 1000, // 1 minuto
-  maxRequests: 10,
+  maxRequests: 500,
   keyPrefix: 'auth',
   message: 'Too many authentication attempts, please try again later'
 });
