@@ -1,6 +1,15 @@
-# WLSB - World Live Soccer Bets Platform
+# WLSB Web API (Service: `wlsb-web-api`)
 
-Sistema de apuestas de fútbol en vivo con arquitectura de microservicios.
+Servicio de gateway y presentación para el sistema WLSB (World Live Sports Betting). Actúa como punto de entrada HTTP para clientes, manejando autenticación, rate limiting, cache y comunicación con el servicio Core.
+
+**Responsabilidades principales:**
+- Exposición de API REST pública (`/api/v1/*` y rutas directas)
+- Autenticación OAuth2/OIDC para apostadores
+- Autenticación JWT para fiscales
+- Rate limiting por IP/usuario (Redis)
+- Cache de respuestas (Redis)
+- Server-Sent Events (SSE) para odds en tiempo real
+- Firma JWS de requests hacia Core para garantizar integridad
 
 ## 📋 Arquitectura
 
@@ -50,137 +59,165 @@ Sistema de apuestas de fútbol en vivo con arquitectura de microservicios.
 
 ### Prerequisitos
 
-- Docker >= 20.10
-- Docker Compose >= 2.0
+- Docker Desktop (con Docker Compose)
+- PowerShell (Windows)
 - Node.js >= 20 (solo para desarrollo local)
 
 ### 1. Configuración
 
-```bash
-# Clonar repositorio
-git clone <repository-url>
-cd wlsb-web-api
+```powershell
+# Navegar al directorio del servicio
+Set-Location -Path wlsb-web-api\web-api
 
-# Copiar archivo de environment
-cp .env.example .env
-
-# Editar .env con tus valores
-nano .env
+# Copiar archivo de environment y editar
+Copy-Item .env.example .env
+notepad .env
 ```
+
+**Variables críticas a configurar:**
+- `PORT` — Puerto del servicio (default: 3000)
+- `JWT_SECRET` — Secret para tokens JWT (debe coincidir con Core)
+- `REDIS_URL` — URL de Redis (default: redis://localhost:6379)
+- `CORE_API_URL` — URL del servicio Core (default: http://localhost:3001)
+- `OAUTH_GOOGLE_CLIENT_ID` / `OAUTH_GOOGLE_CLIENT_SECRET` — Credenciales OAuth (opcional)
 
 ### 2. Levantar el sistema
 
-```bash
-# Levantar todos los servicios (sin Core por ahora)
-docker-compose up -d redis mysql mongodb rabbitmq web-api nginx
+**Opción A: Con Docker Compose (todo el stack)**
 
-# Ver logs
+```powershell
+# Desde la raíz del proyecto (wlsb-web-api/)
+docker-compose up -d
+
+# Ver logs del servicio web-api
 docker-compose logs -f web-api
 
-# Verificar salud
-curl http://localhost/health
+# Verificar health a través de Nginx
+Invoke-RestMethod -Uri http://localhost/health
+
+# Verificar health directamente en Web API
+Invoke-RestMethod -Uri http://localhost:3000/health
 ```
 
-### 3. Cuando Core esté listo (Dev 1)
+**Opción B: Desarrollo local (solo Web API)**
 
-```bash
-# Levantar con Core
-docker-compose --profile with-core up -d
+```powershell
+# Levantar solo Redis (dependencia mínima)
+docker-compose up -d redis
 
-# Verificar todo el sistema
-curl http://localhost/health
-curl http://localhost:3001/health
+# Navegar al directorio web-api
+Set-Location -Path web-api
+
+# Instalar dependencias
+npm install
+
+# Generar claves JWS (primera vez)
+npm run generate-keys
+
+# Ejecutar en modo desarrollo
+npm run dev
 ```
 
-## 📦 Servicios
+### 3. Verificar integración con Core
 
-| Servicio | Puerto | Descripción | Estado |
-|----------|--------|-------------|--------|
-| Nginx | 80, 443 | Load Balancer / Reverse Proxy | ✅ Listo |
-| Web API | 3000 | API Gateway + Presentación | ✅ Listo |
-| Core API | 3001 | Lógica de negocio | ⏳ Dev 1 |
-| Redis | 6379 | Cache + Sessions | ✅ Listo |
-| MySQL | 3306 | Base de datos Core | ✅ Listo |
-| MongoDB | 27017 | Audit Logs | ✅ Listo |
-| RabbitMQ | 5672, 15672 | Message Broker | ✅ Listo |
+```powershell
+# Verificar que Core esté disponible
+Invoke-RestMethod -Uri http://localhost:3001/health
+
+# Probar flujo completo (requiere Core activo)
+# Ver sección "Flujo Completo (E2E)" más abajo
+```
+
+## 🔌 Endpoints principales
+
+### Públicos (sin autenticación)
+
+- `GET /` — Información del servicio
+- `GET /health` — Health check
+- `GET /.well-known/jwks.json` — JWKS público (claves JWS)
+
+### Autenticación
+
+- `POST /auth/external/callback` — OAuth2 callback (apostadores)
+- `POST /auth/fiscal/login` — Login JWT (fiscales)
+- `POST /auth/logout` — Logout
+- `GET /auth/me` — Info del usuario autenticado
+
+### Eventos y apuestas (requieren autenticación)
+
+- `GET /events` — Listar eventos disponibles
+- `GET /events/stream` — SSE para odds en tiempo real
+- `POST /bets` — Realizar apuesta
+
+### Wallet (requieren autenticación)
+
+- `POST /wallet/load` — Cargar dinero
+- `GET /wallet/balance/:email` — Consultar saldo
+
+### Fiscales (requieren rol fiscal)
+
+- `POST /fiscal/result` — Establecer resultado de evento
+- `POST /fiscal/filters` — Actualizar filtros de eventos
+- `GET /fiscal/filters` — Obtener filtros actuales
+
+### Desarrollo (solo en NODE_ENV=development)
+
+- `POST /dev/payment/mock-token` — Generar token de pago mock
+- `POST /dev/auth/create-user` — Crear usuario de prueba
 
 ## 🧪 Testing
 
 ### Health Checks
 
-```bash
+```powershell
 # Nginx (load balancer)
-curl http://localhost/health
+Invoke-RestMethod -Uri http://localhost/health
 
 # Web API (directo)
-curl http://localhost:3000/health
+Invoke-RestMethod -Uri http://localhost:3000/health
 
 # Core API (cuando esté listo)
-curl http://localhost:3001/health
+Invoke-RestMethod -Uri http://localhost:3001/health
 ```
 
 ### Flujo Completo (E2E)
 
-```bash
+```powershell
 # 1. Login (OAuth mock)
-curl -X POST http://localhost/auth/external/callback \
-  -H "Content-Type: application/json" \
-  -d '{"code":"test-user"}'
-
-# Guardar el token recibido
-TOKEN="<token_recibido>"
+$resp = Invoke-RestMethod -Method Post -Uri http://localhost/auth/external/callback -ContentType 'application/json' -Body (@{ code = 'test-user' } | ConvertTo-Json)
+$TOKEN = $resp.token
 
 # 2. Generar payment token (dev endpoint)
-curl -X POST http://localhost/dev/payment/mock-token \
-  -H "Content-Type: application/json" \
-  -d '{
-    "cardNumber": "4532015112830366",
-    "expiryMonth": 12,
-    "expiryYear": 2026
-  }'
+$payResp = Invoke-RestMethod -Method Post -Uri http://localhost/dev/payment/mock-token -ContentType 'application/json' -Body (@{ cardNumber = '4532015112830366'; expiryMonth = 12; expiryYear = 2026 } | ConvertTo-Json)
+$PAYMENT_TOKEN = $payResp.token
 
-# Guardar el token de pago
-PAYMENT_TOKEN="<token_recibido>"
+# 3. Cargar wallet
+Invoke-RestMethod -Method Post -Uri http://localhost/wallet/load -Headers @{ Authorization = "Bearer $TOKEN" } -ContentType 'application/json' -Body (@{ amount = 100; paymentToken = $PAYMENT_TOKEN } | ConvertTo-Json)
 
-# 3. Cargar wallet (fallará hasta que Core esté listo)
-curl -X POST http://localhost/wallet/load \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{
-    \"amount\": 100,
-    \"paymentToken\": \"$PAYMENT_TOKEN\"
-  }"
+# 4. Ver balance
+Invoke-RestMethod -Uri "http://localhost/wallet/balance/test@example.com" -Headers @{ Authorization = "Bearer $TOKEN" }
 
-# 4. Ver balance (fallará hasta que Core esté listo)
-curl http://localhost/wallet/balance/test@example.com \
-  -H "Authorization: Bearer $TOKEN"
-
-# 5. Realizar apuesta (fallará hasta que Core esté listo)
-curl -X POST http://localhost/bets \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "eventId": "evt_123",
-    "option": "home",
-    "amount": 50
-  }'
+# 5. Realizar apuesta
+Invoke-RestMethod -Method Post -Uri http://localhost/bets -Headers @{ Authorization = "Bearer $TOKEN" } -ContentType 'application/json' -Body (@{ eventId = 'evt_123'; option = 'home'; amount = 50 } | ConvertTo-Json)
 ```
 
 ## 📊 Monitoring
 
 ### Logs
 
-```bash
+```powershell
 # Todos los servicios
 docker-compose logs -f
 
 # Servicio específico
 docker-compose logs -f web-api
 docker-compose logs -f redis
-docker-compose logs -f mysql
 
 # Últimas 100 líneas
 docker-compose logs --tail=100 web-api
+
+# Logs en desarrollo local
+# Los logs se muestran en consola con formato estructurado
 ```
 
 ### RabbitMQ Management UI
@@ -193,52 +230,74 @@ Password: wlsbpassword (ver .env)
 
 ### Métricas Redis
 
-```bash
+```powershell
 # Conectar a Redis CLI
 docker exec -it wlsb-redis redis-cli
 
-# Comandos útiles
-> KEYS *
-> GET session:user-123
-> GET email:test@example.com
-> GET wallet:user-123
-> TTL session:user-123
-> INFO stats
+# Comandos útiles para debugging
+> KEYS session:*              # Ver sesiones activas
+> KEYS rate:*                 # Ver rate limits
+> GET email:test@example.com  # Mapping email -> userId
+> TTL session:user-123        # TTL de sesión
+> INFO stats                  # Estadísticas de Redis
+> KEYS jti:*                  # Anti-replay tokens (JWS)
 ```
 
 ## 🔧 Desarrollo Local
 
-### Web API (Dev 2)
+### Setup inicial
 
-```bash
-cd web-api
+```powershell
+# Navegar al directorio web-api
+Set-Location -Path web-api
 
 # Instalar dependencias
 npm install
 
-# Configurar .env local
-cp .env.example .env
-nano .env
+# Configurar variables de entorno
+Copy-Item .env.example .env
+notepad .env
 
-# Levantar Redis standalone
-docker-compose up -d redis
+# Generar claves JWS para firmar requests (primera vez)
+npm run generate-keys
+```
 
-# Desarrollo con hot-reload
+### Comandos de desarrollo
+
+```powershell
+# Desarrollo con hot-reload (ts-node-dev)
 npm run dev
 
-# Build
+# Build producción
 npm run build
 
-# Tests
+# Ejecutar build
+npm start
+
+# Tests unitarios
 npm test
 
 # Linting
 npm run lint
+
+# Type checking
+npm run type-check
+```
+
+### Dependencias externas necesarias
+
+```powershell
+# Mínimo: Redis (para cache y sessions)
+docker run -d -p 6379:6379 --name redis redis:7-alpine
+
+# Completo: Levantar todo el stack desde raíz
+Set-Location -Path ..
+docker-compose up -d redis
 ```
 
 ## 🐳 Docker Commands
 
-```bash
+```powershell
 # Build sin cache
 docker-compose build --no-cache web-api
 
@@ -275,52 +334,89 @@ Ver `.env.example` para todas las variables disponibles.
 
 ```
 wlsb-web-api/
-├── docker-compose.yml          # Orquestación completa
-├── .env.example                # Template de variables
-├── nginx/                      # Configuración Nginx
+├── docker-compose.yml          # Orquestación del stack completo
+├── .env.example                # Variables de entorno globales
+├── nginx/                      # Configuración Nginx (reverse proxy)
 │   ├── nginx.conf
 │   └── conf.d/
 │       └── web-api.conf
-├── web-api/                    # Web API (Dev 2) ✅
-│   ├── Dockerfile
-│   ├── package.json
-│   ├── tsconfig.json
-│   ├── src/
-│   │   ├── server.ts
-│   │   ├── config/
-│   │   ├── middlewares/
-│   │   ├── routes/
-│   │   ├── services/
-│   │   └── types/
-│   └── dist/                   # Build output
-└── core/                       # Core API (Dev 1) ⏳
+└── web-api/                    # ← SERVICIO WEB API
     ├── Dockerfile
     ├── package.json
+    ├── tsconfig.json
+    ├── jest.config.js
+    ├── .env.example            # Variables específicas del servicio
+    ├── keys/                   # Claves JWS (generadas)
+    │   ├── private.pem
+    │   └── public.jwk
     └── src/
+        ├── server.ts           # Entry point
+        ├── config/             # Configuración (Redis, OAuth, RabbitMQ)
+        ├── middlewares/        # Auth, rate limit, logging
+        ├── routes/             # Definición de endpoints
+        │   ├── auth.ts
+        │   ├── bets.ts
+        │   ├── events.ts
+        │   ├── wallet.ts
+        │   ├── fiscal.ts
+        │   ├── health.ts
+        │   ├── dev.ts
+        │   └── jwks.ts
+        ├── services/           # Lógica de servicios
+        │   ├── jws.service.ts  # Firma JWS
+        │   ├── jwt.service.ts  # Manejo JWT
+        │   ├── cache.service.ts
+        │   ├── session.service.ts
+        │   ├── sse.service.ts  # Server-Sent Events
+        │   └── rabbitmq.service.ts
+        ├── clients/            # Clientes HTTP externos
+        │   └── payment.client.ts
+        ├── types/              # TypeScript types
+        ├── utils/              # Utilidades (logger)
+        └── scripts/            # Scripts auxiliares
+            └── generateKeys.ts # Genera claves JWS
 ```
 
-## 🎯 Sprint 1 - Estado Actual
+## ✨ Características implementadas
 
-### ✅ Completado (Dev 2)
+### Autenticación y Autorización
 
-- Día 1: Setup + Endpoints básicos + Redis
-- Día 2: Autenticación JWT + OAuth mock
-- Día 3: Endpoints principales + Rate limiting
-- Día 4: Cache Redis + Payment mock
-- Día 5: Docker Compose + Nginx ← **AHORA**
+- ✅ OAuth2/OIDC (Google) para apostadores
+- ✅ JWT para fiscales y administradores
+- ✅ Middleware de autenticación con roles
+- ✅ Refresh tokens y gestión de sesiones (Redis)
 
-### ⏳ Pendiente (Dev 1)
+### Rate Limiting y Cache
 
-- Core API completo
-- MySQL schemas y migrations
-- MongoDB audit workers
-- RabbitMQ outbox pattern
+- ✅ Rate limiting por IP (sliding window en Redis)
+- ✅ Rate limiting por usuario autenticado
+- ✅ Cache de eventos y odds (TTL configurable)
+- ✅ Cache de balances de wallet
 
-### ⏳ Pendiente (Dev 3)
+### Seguridad
 
-- Notification Service
-- Tests E2E completos
-- Postman Collection
+- ✅ Firma JWS (RS256) de requests a Core
+- ✅ Anti-replay con JTI en Redis
+- ✅ Headers de seguridad (Helmet)
+- ✅ CORS configurado
+- ✅ Validación de inputs
+
+### Endpoints y Features
+
+- ✅ Server-Sent Events (SSE) para odds en tiempo real
+- ✅ Integración con Payment Gateway (mock + Stripe ready)
+- ✅ JWKS endpoint para verificación de firmas
+- ✅ Health checks detallados
+- ✅ Request logging estructurado
+- ✅ Graceful shutdown
+
+### DevOps
+
+- ✅ Containerización Docker
+- ✅ Docker Compose para stack completo
+- ✅ Nginx como reverse proxy y load balancer
+- ✅ Hot reload en desarrollo
+- ✅ TypeScript con strict mode
 
 ## 🔐 Seguridad
 
@@ -331,46 +427,69 @@ wlsb-web-api/
 - **Helmet**: Headers de seguridad
 - **Docker**: Non-root users en containers
 
-## 🚧 Próximos Sprints
+## 🧪 Testing y Calidad
 
-### Sprint 2 (Días 6-10)
-- JWS signing entre servicios
-- LSO Generator + Adapter
-- SSE para odds real-time
-- Payment Adapter real (Stripe)
+### Tests disponibles
 
-### Sprint 3 (Días 11-15)
-- SetResult use case (fiscales)
-- UpdateFilters (admin/fiscales)
-- Weekly reports
-- Tests E2E completos
+```powershell
+# Tests unitarios
+npm test
 
-### Sprint 4 (Días 16-20)
-- Réplicas Web API + Core
-- Performance tuning
-- Load testing (10x)
-- Documentación final
+# Tests con coverage
+npm run test:coverage
 
-## 📚 Documentación
+# Type checking
+npm run type-check
 
-- **Web API**:
-  - [DIA1-COMPLETADO.md](./web-api/DIA1-COMPLETADO.md)
-  - [DIA2-COMPLETADO.md](./web-api/DIA2-COMPLETADO.md)
-  - [DIA3-COMPLETADO.md](./web-api/DIA3-COMPLETADO.md)
-  - [DIA4-COMPLETADO.md](./web-api/DIA4-COMPLETADO.md)
-  - [TESTING-AUTH.md](./web-api/TESTING-AUTH.md)
-  - [TESTING-DIA3.md](./web-api/TESTING-DIA3.md)
-  - [TESTING-DIA4.md](./web-api/TESTING-DIA4.md)
+# Linting
+npm run lint
+```
 
-- **Arquitectura**:
-  - [wlsb_architecture.md](./wlsb_architecture.md)
-  - [ArquitecturaObli.txt](./ArquitecturaObli.txt)
+### Health Check detallado
 
-## 🤝 Equipo
+```powershell
+# Health check básico
+Invoke-RestMethod -Uri http://localhost:3000/health
+```
 
-- **Dev 1**: Core API + MySQL + MongoDB
-- **Dev 2**: Web API + Redis + Docker (este proyecto)
-- **Dev 3**: Notification Service + Testing
+**Respuesta esperada:**
+```json
+{
+  "status": "ok",
+  "timestamp": "2025-11-24T10:00:00.000Z",
+  "service": "wlsb-web-api",
+  "version": "1.0.0",
+  "dependencies": {
+    "redis": "connected",
+    "core": "available"
+  }
+}
+```
+
+## 🔍 Debugging y Troubleshooting
+
+### Problemas comunes
+
+| Problema | Causa | Solución |
+|----------|-------|----------|
+| `Cannot connect to Redis` | Redis no está corriendo | `docker-compose up -d redis` |
+| `JWT verification failed` | JWT_SECRET no coincide con Core | Verificar `.env` en ambos servicios |
+| `Rate limit exceeded` | Demasiadas requests | Esperar o ajustar `RATE_LIMIT_*` en `.env` |
+| `OAuth error` | Credenciales inválidas | Verificar `OAUTH_GOOGLE_*` o usar mock |
+| `ECONNREFUSED Core` | Core no está disponible | Verificar `CORE_API_URL` y que Core esté corriendo |
+
+### Logs importantes
+
+- `🚀 Web API started` — Servicio iniciado correctamente
+- `✅ Redis connected` — Conexión a Redis exitosa
+- `🔑 JWS keys loaded` — Claves JWS cargadas
+- `⚠️ OAuth not configured` — OAuth opcional no configurado (normal en dev)
+
+## 📚 Documentación adicional
+
+- **Arquitectura general**: [wlsb_architecture.md](./wlsb_architecture.md)
+- **README principal**: [../README.md](../README.md)
+- **Postman Collection**: `../postman/WLSB_API_Collection.json`
 
 ## 📞 Soporte
 
