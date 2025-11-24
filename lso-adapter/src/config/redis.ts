@@ -37,11 +37,11 @@ class RedisClient {
     });
 
     this.client.on('error', (err) => {
-      console.error('❌ Redis error:', err);
+      console.error('Redis error:', err);
     });
 
     this.client.on('connect', () => {
-      console.log('✅ Connected to Redis');
+      console.log('Connected to Redis');
     });
 
     await this.client.connect();
@@ -52,7 +52,7 @@ class RedisClient {
     if (this.client && this.isConnected) {
       await this.client.quit();
       this.isConnected = false;
-      console.log('👋 Disconnected from Redis');
+      console.log('Disconnected from Redis');
     }
   }
 
@@ -120,7 +120,7 @@ class RedisClient {
     const keys = await this.client.keys('event:*');
     if (keys.length > 0) {
       await this.client.del(keys);
-      console.log(`🗑️  Removed ${keys.length} events from Redis`);
+      console.log(`Removed ${keys.length} events from Redis`);
     }
   }
 

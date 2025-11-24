@@ -193,7 +193,7 @@ router.post('/auth/fiscal/login', authRateLimit, async (req: Request, res: Respo
         `${coreUrl}/internal/users/validate`,
         { email, password },
         {
-          timeout: 5000,
+          timeout: 30000,
           headers: {
             'Authorization': `Bearer ${jws}`,
             'Content-Type': 'application/json'

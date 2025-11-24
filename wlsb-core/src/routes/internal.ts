@@ -536,11 +536,11 @@ router.delete(
  * Generate weekly report with aggregated metrics
  * Body: { weekStart?, weekEnd? }
  *
- * Authorization: Only ADMIN
+ * Authorization: ADMIN or FISCAL
  */
 router.post(
   '/reports/weekly',
-  authorizeRole(UserRole.ADMIN),
+  authorizeRole(UserRole.ADMIN, UserRole.FISCAL),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const { weekStart, weekEnd } = req.body;

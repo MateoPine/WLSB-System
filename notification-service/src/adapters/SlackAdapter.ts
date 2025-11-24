@@ -134,9 +134,31 @@ export class SlackAdapter implements NotificationAdapter {
   /**
    * Send Weekly Report notification (REQ11)
    */
-  private async sendWeeklyReport(report: WeeklyReport): Promise<void> {
-    const profitEmoji = report.profit >= 0 ? '📊' : '📉';
-    const profitColor = report.profit >= 0 ? '#36a64f' : '#ff0000';
+  private async sendWeeklyReport(report: any): Promise<void> {
+    // Extract data from new report format
+    const summary = report.summary || {};
+    const profitLoss = parseFloat(summary.profitLoss || '0');
+    const profitMargin = summary.profitMargin || '0%';
+    const weekStart = new Date(report.weekStart).toLocaleDateString();
+    const weekEnd = new Date(report.weekEnd).toLocaleDateString();
+    
+    const profitEmoji = profitLoss >= 0 ? '📈' : '📉';
+    const profitColor = profitLoss >= 0 ? '#36a64f' : '#ff0000';
+    const profitSign = profitLoss >= 0 ? '+' : '';
+
+    // Format top leagues
+    const topLeaguesText = report.topLeagues && report.topLeagues.length > 0
+      ? report.topLeagues.map((l: any) => 
+          `• ${l.league}: $${l.profitLoss} (${l.totalBets} bets)`
+        ).join('\n')
+      : '• No data available';
+
+    // Format top events
+    const topEventsText = report.topEvents && report.topEvents.length > 0
+      ? report.topEvents.map((e: any) => 
+          `• ${e.match}\n  ${e.league} - $${e.totalStaked} staked (${e.totalBets} bets)`
+        ).join('\n\n')
+      : '• No events available';
 
     const blocks = [
       {
@@ -152,11 +174,11 @@ export class SlackAdapter implements NotificationAdapter {
         fields: [
           {
             type: 'mrkdwn',
-            text: `*Week Period:*\n${report.weekStart} to ${report.weekEnd}`,
+            text: `*📅 Week Period:*\n${weekStart} to ${weekEnd}`,
           },
           {
             type: 'mrkdwn',
-            text: `*Total Profit:*\n$${report.profit.toFixed(2)} (${report.profitMargin.toFixed(2)}%)`,
+            text: `*💰 Net Profit/Loss:*\n${profitSign}$${Math.abs(profitLoss).toFixed(2)} (${profitMargin})`,
           },
         ],
       },
@@ -167,14 +189,27 @@ export class SlackAdapter implements NotificationAdapter {
         type: 'section',
         text: {
           type: 'mrkdwn',
-          text: `*Events Summary:*\n• Total Events: ${report.totalEvents}\n• Finished Events: ${report.finishedEvents}\n• Upcoming Events: ${report.upcomingEvents}`,
+          text: `*📊 Summary Statistics:*\n• Total Events: ${summary.totalEvents || 0}\n• Total Bets: ${summary.totalBets || 0}\n• Total Staked: $${summary.totalStaked || '0.00'}\n• Total Paid Out: $${summary.totalPaidOut || '0.00'}`,
         },
+      },
+      {
+        type: 'divider',
       },
       {
         type: 'section',
         text: {
           type: 'mrkdwn',
-          text: `*Betting Summary:*\n• Total Bets: ${report.totalBets}\n• Winning Bets: ${report.winningBets}\n• Total Staked: $${report.totalStaked.toFixed(2)}\n• Total Paid: $${report.totalPaid.toFixed(2)}`,
+          text: `*🏆 Top Leagues by Profit:*\n${topLeaguesText}`,
+        },
+      },
+      {
+        type: 'divider',
+      },
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `*⚽ Top Events by Volume:*\n${topEventsText}`,
         },
       },
     ];

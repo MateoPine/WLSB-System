@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "WLSB - We Love Sports Betting API",
-    "_postman_id": "wlsb-api-collection-v1",
-    "description": "Complete API collection for WLSB (We Love Sports Betting) system.\n\n## Services:\n- Web API: Public REST endpoints\n- Core: Internal business logic endpoints\n- Notification: Health checks\n\n## Authentication:\n- Bettor: OAuth2/OIDC (external provider)\n- Fiscal/Admin: JWT (internal)\n\n## Dev 3 - Obligatorio 315078-289379-283558",
+    "name": "WLSB - Complete API Collection",
+    "_postman_id": "wlsb-api-collection-complete-v2",
+    "description": "🎯 **COLECCIÓN COMPLETA** de la API de WLSB (We Love Sports Betting)\n\n## 📦 Servicios:\n- **Web API** (Port 80/Nginx): Endpoints públicos\n- **Core API** (Port 3001): Endpoints internos\n- **Payment Service** (Port 3005): Procesamiento de pagos\n- **LSO Adapter** (Port 3003): Integración LSO\n- **LSO Generator** (Port 3004): Generación de eventos\n- **Notification Service** (Port 3002): Notificaciones\n\n## 🔐 Autenticación:\n- **Bettor**: OAuth2/OIDC (Google, Auth0)\n- **Fiscal**: JWT interno\n- **Admin**: JWT interno con privilegios\n\n## 🚀 Uso:\n1. Configurar variables: baseUrl, email\n2. Login (OAuth o Fiscal)\n3. Ejecutar requests\n\n## 👥 Dev 3 - Obligatorio 315078-289379-283558\n**Integrantes:** 315078 | 289379 | 283558",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -77,9 +77,9 @@
               "raw": "{\n  \"code\": \"oauth_code_from_provider\",\n  \"state\": \"random_state_value\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/external/callback",
+              "raw": "{{baseUrl}}/auth/external/callback",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "auth", "external", "callback"]
+              "path": ["auth", "external", "callback"]
             },
             "description": "OAuth2 callback endpoint for external authentication (Google, Auth0, etc.).\n\n**Flow:**\n1. User redirects from OAuth provider with `code`\n2. Web API exchanges code for tokens\n3. Returns JWT for subsequent requests\n\n**Response:**\n```json\n{\n  \"accessToken\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\",\n  \"userId\": \"user_123\",\n  \"email\": \"user@example.com\",\n  \"role\": \"bettor\"\n}\n```"
           },
@@ -118,9 +118,9 @@
               "raw": "{\n  \"email\": \"fiscal@wlsb.com\",\n  \"password\": \"fiscal_password_123\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/fiscal/login",
+              "raw": "{{baseUrl}}/auth/fiscal/login",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "auth", "fiscal", "login"]
+              "path": ["auth", "fiscal", "login"]
             },
             "description": "Internal authentication for fiscal/admin users.\n\n**Roles:**\n- `fiscal`: Can set event results and configure filters\n- `admin`: Full access including weekly reports\n\n**Response:**\n```json\n{\n  \"token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\",\n  \"userId\": \"fiscal_001\",\n  \"role\": \"fiscal\",\n  \"expiresIn\": 86400\n}\n```"
           },
@@ -177,9 +177,9 @@
               "raw": "{\n  \"token\": \"{{paymentToken}}\",\n  \"amount\": 100\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/v1/wallet/load",
+              "raw": "{{baseUrl}}/wallet/load",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "wallet", "load"]
+              "path": ["wallet", "load"]
             },
             "description": "Load money into user wallet.\n\n**Requirements:**\n- REQ2: Payment integration\n- Token obtained from Payment Gateway (Stripe/Mock)\n- Amount between 0-10000\n\n**Token generation (dev):**\n```bash\ncurl -X POST http://localhost:3000/dev/payment/mock-token \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"cardNumber\":\"4242424242424242\",\"cvv\":\"123\",\"expMonth\":\"12\",\"expYear\":\"2025\"}'\n```\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"transactionId\": \"ch_abc123\",\n  \"newBalance\": 100.00\n}\n```"
           },
@@ -210,9 +210,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/wallet/balance/:email",
+              "raw": "{{baseUrl}}/wallet/balance/:email",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "wallet", "balance", ":email"],
+              "path": ["wallet", "balance", ":email"],
               "variable": [
                 {
                   "key": "email",
@@ -264,9 +264,9 @@
               "raw": "{\n  \"eventId\": \"evt_123\",\n  \"option\": \"home\",\n  \"amount\": 50\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/v1/bets",
+              "raw": "{{baseUrl}}/bets",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "bets"]
+              "path": ["bets"]
             },
             "description": "Place a bet on an event (REQ4).\n\n**Options:**\n- `home`: Home team wins\n- `draw`: Draw/Tie\n- `away`: Away team wins\n\n**Validations:**\n- Event must be `upcoming` or `live`\n- Amount > 0 and <= wallet balance\n- Event passes filters (REQ7)\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"betId\": \"bet_456\",\n  \"eventId\": \"evt_123\",\n  \"option\": \"home\",\n  \"amount\": 50.00,\n  \"oddValue\": 2.50,\n  \"potentialWin\": 125.00,\n  \"status\": \"pending\"\n}\n```"
           },
@@ -306,9 +306,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/events?status=upcoming",
+              "raw": "{{baseUrl}}/events?status=upcoming",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "events"],
+              "path": ["events"],
               "query": [
                 {
                   "key": "status",
@@ -337,11 +337,11 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/events/stream",
+              "raw": "{{baseUrl}}/events/stream",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "events", "stream"]
+              "path": ["events", "stream"]
             },
-            "description": "Server-Sent Events stream for real-time odds updates (REQ13).\n\n**Usage with curl:**\n```bash\ncurl -N -H \"Authorization: Bearer $TOKEN\" http://localhost/api/v1/events/stream\n```\n\n**Event format:**\n```\nevent: odds-update\ndata: {\"eventId\":\"evt_123\",\"odds\":{\"home\":2.05,\"draw\":3.50,\"away\":3.85}}\n\n: heartbeat\n```\n\n**Note:** Postman doesn't support SSE well. Use curl or EventSource in browser."
+            "description": "Server-Sent Events stream for real-time odds updates (REQ13).\n\n**Usage with curl:**\n```bash\ncurl -N -H \"Authorization: Bearer $TOKEN\" http://localhost/events/stream\n```\n\n**Event format:**\n```\nevent: odds-update\ndata: {\"eventId\":\"evt_123\",\"odds\":{\"home\":2.05,\"draw\":3.50,\"away\":3.85}}\n\n: heartbeat\n```\n\n**Note:** Postman doesn't support SSE well. Use curl or EventSource in browser."
           },
           "response": []
         }
@@ -387,9 +387,9 @@
               "raw": "{\n  \"eventId\": \"evt_123\",\n  \"localGoals\": 2,\n  \"visitorGoals\": 1\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/v1/events/result",
+              "raw": "{{baseUrl}}/events/result",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "events", "result"]
+              "path": ["events", "result"]
             },
             "description": "Set final result for an event (REQ9 - Fiscal only).\n\n**Authorization:** Requires `fiscal` or `admin` role.\n\n**Process:**\n1. Update event status to `finished`\n2. Calculate winning bets\n3. Update wallet balances\n4. Generate profitability report\n5. Send notification to Slack (REQ10)\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"report\": {\n    \"eventId\": \"evt_123\",\n    \"result\": \"2-1\",\n    \"betsReceived\": 1523,\n    \"betsWon\": 412,\n    \"totalStaked\": 45600.00,\n    \"totalPaid\": 38200.00,\n    \"profit\": 7400.00,\n    \"profitMargin\": 16.23\n  }\n}\n```"
           },
@@ -414,9 +414,9 @@
               "raw": "{\n  \"type\": \"league_blacklist\",\n  \"value\": \"Serie B,Championship\",\n  \"active\": true\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/v1/filters",
+              "raw": "{{baseUrl}}/filters",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "filters"]
+              "path": ["filters"]
             },
             "description": "Configure event filters (REQ7 - Fiscal/Admin only).\n\n**Filter types:**\n- `league_blacklist`: Comma-separated league names\n- `max_odds_multiplier`: Max value for (home × draw × away)\n- `max_single_odd`: Max value for any individual odd\n\n**Examples:**\n```json\n{\n  \"type\": \"league_blacklist\",\n  \"value\": \"Serie B,League Two\",\n  \"active\": true\n}\n\n{\n  \"type\": \"max_odds_multiplier\",\n  \"value\": \"50\",\n  \"active\": true\n}\n\n{\n  \"type\": \"max_single_odd\",\n  \"value\": \"6\",\n  \"active\": true\n}\n```"
           },
@@ -428,9 +428,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/filters",
+              "raw": "{{baseUrl}}/filters",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "filters"]
+              "path": ["filters"]
             },
             "description": "Get current filter configuration.\n\n**Response:**\n```json\n[\n  {\n    \"type\": \"league_blacklist\",\n    \"value\": \"Serie B,Championship\",\n    \"active\": true,\n    \"updatedAt\": \"2025-10-31T10:00:00Z\"\n  },\n  {\n    \"type\": \"max_odds_multiplier\",\n    \"value\": \"50\",\n    \"active\": true,\n    \"updatedAt\": \"2025-10-30T15:30:00Z\"\n  }\n]\n```"
           },
@@ -455,9 +455,9 @@
               "raw": "{\n  \"startDate\": \"2025-10-24\",\n  \"endDate\": \"2025-10-31\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/v1/reports/weekly",
+              "raw": "{{baseUrl}}/reports/weekly",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "reports", "weekly"]
+              "path": ["reports", "weekly"]
             },
             "description": "Generate weekly profitability report (REQ11 - Admin only).\n\n**Authorization:** Requires `admin` role.\n\n**Process:**\n1. Calculate statistics for date range\n2. Generate report\n3. Send to Slack channel\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"message\": \"Weekly report sent to Slack\",\n  \"report\": {\n    \"weekStart\": \"2025-10-24\",\n    \"weekEnd\": \"2025-10-31\",\n    \"totalEvents\": 87,\n    \"finishedEvents\": 65,\n    \"upcomingEvents\": 22,\n    \"totalBets\": 12455,\n    \"winningBets\": 4821,\n    \"totalStaked\": 456700.00,\n    \"totalPaid\": 389200.00,\n    \"profit\": 67500.00,\n    \"profitMargin\": 14.78\n  }\n}\n```"
           },
@@ -477,9 +477,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/health",
+              "raw": "{{baseUrl}}/health",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "health"]
+              "path": ["health"]
             },
             "description": "Web API health check.\n\n**Checks:**\n- Redis connection\n- Core service connectivity\n- RabbitMQ connection"
           },
@@ -494,11 +494,11 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "http://localhost:3001/api/v1/health",
+              "raw": "http://localhost:3001/health",
               "protocol": "http",
               "host": ["localhost"],
               "port": "3001",
-              "path": ["api", "v1", "health"]
+              "path": ["health"]
             },
             "description": "Notification Service health check.\n\n**Checks:**\n- RabbitMQ connection\n- Slack API connectivity\n\n**Response:**\n```json\n{\n  \"status\": \"healthy\",\n  \"timestamp\": \"2025-10-31T12:00:00Z\",\n  \"checks\": {\n    \"rabbitmq\": {\n      \"status\": \"up\",\n      \"details\": {\n        \"connected\": true,\n        \"queue\": \"notifications.queue\"\n      }\n    },\n    \"adapters\": [\n      {\n        \"adapter\": \"SlackAdapter\",\n        \"healthy\": true\n      }\n    ]\n  }\n}\n```"
           },

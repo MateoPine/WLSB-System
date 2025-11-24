@@ -1,0 +1,1062 @@
+﻿{
+  "info": {
+    "name": "WLSB - API Completa (TODO)",
+    "_postman_id": "wlsb-complete-v2-2025",
+    "description": "ðŸŽ¯ **COLECCIÃ“N COMPLETA Y EXHAUSTIVA** - WLSB API\n\n## ðŸ“¦ Servicios Disponibles:\n- âœ… **Web API** (nginx:80) - Endpoints pÃºblicos\n- âœ… **Core API** (:3001) - LÃ³gica de negocio interna\n- âœ… **Payment Service** (:3005) - Procesamiento de pagos\n- âœ… **LSO Adapter** (:3003) - IntegraciÃ³n con LSO\n- âœ… **LSO Generator** (:3004) - GeneraciÃ³n de eventos\n- âœ… **Notification Service** (:3002) - Notificaciones Slack\n\n## ðŸ” AutenticaciÃ³n:\n- **Bettor**: OAuth2 (Google/Auth0) â†’ JWT\n- **Fiscal**: Login interno â†’ JWT (role: fiscal)\n- **Admin**: Login interno â†’ JWT (role: admin)\n\n## ðŸš€ Quick Start:\n1. Variables â†’ Set `baseUrl` = http://localhost\n2. Auth â†’ Login (Fiscal o OAuth)\n3. âœ… Token guardado automÃ¡ticamente\n4. Test todos los endpoints\n\n## ðŸ“Š Casos de Uso Cubiertos:\n- REQ1: AutenticaciÃ³n OAuth2 + JWT\n- REQ2: Carga de wallet\n- REQ3: Consulta de saldo optimizada\n- REQ4: Realizar apuestas\n- REQ5: Listado de eventos con filtros\n- REQ6: SSE para odds en tiempo real\n- REQ7: GestiÃ³n de filtros\n- REQ8: Establecer resultados\n- REQ9: Reportes semanales\n- REQ10: Notificaciones Slack\n- REQ11: IntegraciÃ³n LSO\n\nðŸ‘¥ **Dev Team 3** - Obligatorio 315078-289379-283558",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost",
+      "type": "string",
+      "description": "URL base de Nginx (load balancer)"
+    },
+    {
+      "key": "coreUrl",
+      "value": "http://localhost:3001",
+      "type": "string",
+      "description": "Core API (interno)"
+    },
+    {
+      "key": "paymentUrl",
+      "value": "http://localhost:3005",
+      "type": "string",
+      "description": "Payment Service"
+    },
+    {
+      "key": "lsoAdapterUrl",
+      "value": "http://localhost:3003",
+      "type": "string",
+      "description": "LSO Adapter"
+    },
+    {
+      "key": "lsoGeneratorUrl",
+      "value": "http://localhost:3004",
+      "type": "string",
+      "description": "LSO Generator"
+    },
+    {
+      "key": "notificationUrl",
+      "value": "http://localhost:3002",
+      "type": "string",
+      "description": "Notification Service"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string",
+      "description": "Token de bettor (OAuth)"
+    },
+    {
+      "key": "fiscalToken",
+      "value": "",
+      "type": "string",
+      "description": "Token de fiscal/admin"
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "email",
+      "value": "test@example.com",
+      "type": "string"
+    },
+    {
+      "key": "eventId",
+      "value": "",
+      "type": "string",
+      "description": "ID del evento para tests"
+    },
+    {
+      "key": "betId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "ðŸ” 1. Authentication",
+      "description": "Endpoints de autenticaciÃ³n (OAuth2 + JWT)",
+      "item": [
+        {
+          "name": "Google OAuth - Login URL",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/google/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "google", "login"]
+            },
+            "description": "Redirige a Google OAuth para autenticaciÃ³n.\n\n**Flujo:**\n1. Usuario hace clic â†’ Redirige a Google\n2. Usuario autentica en Google\n3. Google redirige a `/auth/external/callback` con `code`"
+          }
+        },
+        {
+          "name": "OAuth Callback (Bettor) - POST",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const response = pm.response.json();",
+                  "    pm.collectionVariables.set('accessToken', response.accessToken);",
+                  "    pm.collectionVariables.set('userId', response.userId);",
+                  "    pm.collectionVariables.set('email', response.email);",
+                  "    console.log('âœ… Token de bettor guardado');",
+                  "    console.log('ðŸ‘¤ User:', response.email);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"oauth_authorization_code\",\n  \"state\": \"random_state_string\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/external/callback",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "external", "callback"]
+            },
+            "description": "**POST** callback de OAuth2.\n\n**Response:**\n```json\n{\n  \"accessToken\": \"eyJhbGci...\",\n  \"userId\": \"usr_123\",\n  \"email\": \"user@gmail.com\",\n  \"role\": \"bettor\"\n}\n```"
+          }
+        },
+        {
+          "name": "OAuth Callback (Bettor) - GET",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// Para testing con mock OAuth",
+                  "console.log('ðŸ” OAuth GET callback - revisar logs');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/external/callback?code=test_code&state=test_state",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "external", "callback"],
+              "query": [
+                {"key": "code", "value": "test_code"},
+                {"key": "state", "value": "test_state"}
+              ]
+            },
+            "description": "**GET** callback (redirige desde OAuth provider)."
+          }
+        },
+        {
+          "name": "Fiscal Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const response = pm.response.json();",
+                  "    pm.collectionVariables.set('fiscalToken', response.token);",
+                  "    console.log('âœ… Token fiscal guardado');",
+                  "    console.log('ðŸ‘¤ Role:', response.role);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"fiscal@wlsb.com\",\n  \"password\": \"fiscal_password_123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/fiscal/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "fiscal", "login"]
+            },
+            "description": "Login para fiscal/admin.\n\n**Usuarios por defecto:**\n- `fiscal@wlsb.com` / `fiscal_password_123` (role: fiscal)\n- `admin@wlsb.com` / `admin_password_456` (role: admin)\n\n**Response:**\n```json\n{\n  \"token\": \"eyJhbGci...\",\n  \"userId\": \"fiscal_001\",\n  \"role\": \"fiscal\",\n  \"expiresIn\": 86400\n}\n```"
+          }
+        },
+        {
+          "name": "Get Current User (Me)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{accessToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Obtener informaciÃ³n del usuario autenticado.\n\n**Response:**\n```json\n{\n  \"userId\": \"usr_123\",\n  \"email\": \"user@gmail.com\",\n  \"role\": \"bettor\",\n  \"balance\": 250.00\n}\n```"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{accessToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "logout"]
+            },
+            "description": "Cerrar sesiÃ³n (invalida el token)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "ðŸ’° 2. Wallet (Billetera)",
+      "description": "GestiÃ³n de billetera del usuario",
+      "item": [
+        {
+          "name": "Get Wallet (Full Info)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has balance', () => {",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.balance).to.exist;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wallet",
+              "host": ["{{baseUrl}}"],
+              "path": ["wallet"]
+            },
+            "description": "InformaciÃ³n completa de la wallet del usuario autenticado.\n\n**Response:**\n```json\n{\n  \"balance\": 250.00,\n  \"currency\": \"USD\",\n  \"updatedAt\": \"2025-11-23T...\",\n  \"transactions\": [...]\n}\n```"
+          }
+        },
+        {
+          "name": "Get Balance (Optimized - REQ5)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time < 100ms', () => {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(100);",
+                  "});",
+                  "pm.test('Has balance', () => {",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.balance).to.be.a('number');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wallet/balance/{{email}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["wallet", "balance", "{{email}}"]
+            },
+            "description": "**REQ5**: Consulta optimizada de saldo.\n\n**OptimizaciÃ³n:**\n- L1 Cache: Redis (TTL: 10s)\n- L2 Fallback: MySQL\n- Latency: ~5ms (cache) | ~50ms (DB)\n\n**Response:**\n```json\n{\n  \"balance\": 250.00,\n  \"updatedAt\": \"2025-11-23T...\"\n}\n```"
+          }
+        },
+        {
+          "name": "Load Wallet (REQ2)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Generar mock token para testing",
+                  "const token = 'tok_test_' + Date.now();",
+                  "pm.variables.set('paymentToken', token);",
+                  "console.log('ðŸŽ« Mock token:', token);"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Load successful', () => {",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.success).to.be.true;",
+                  "    pm.expect(res.transactionId).to.exist;",
+                  "    pm.expect(res.newBalance).to.be.a('number');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{paymentToken}}\",\n  \"amount\": 100\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/wallet/load",
+              "host": ["{{baseUrl}}"],
+              "path": ["wallet", "load"]
+            },
+            "description": "**REQ2**: Cargar dinero en la wallet.\n\n**IntegraciÃ³n:**\n- Payment Service (Stripe/Mock)\n- Token obtenido de `/dev/payment/mock-token`\n- Amount: 0.01 - 10000\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"transactionId\": \"ch_abc123\",\n  \"newBalance\": 350.00,\n  \"amount\": 100.00\n}\n```"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ðŸŽ° 3. Bets (Apuestas)",
+      "description": "Realizar y gestionar apuestas",
+      "item": [
+        {
+          "name": "Place Bet (REQ4)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Bet placed', () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.success).to.be.true;",
+                  "    pm.expect(res.betId).to.exist;",
+                  "    pm.collectionVariables.set('betId', res.betId);",
+                  "    console.log('âœ… Bet ID:', res.betId);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"option\": \"home\",\n  \"amount\": 50\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bets",
+              "host": ["{{baseUrl}}"],
+              "path": ["bets"]
+            },
+            "description": "**REQ4**: Realizar una apuesta.\n\n**Opciones:**\n- `home`: Equipo local gana\n- `draw`: Empate\n- `away`: Equipo visitante gana\n\n**Validaciones:**\n- Event status = `upcoming` o `live`\n- amount > 0 && <= balance\n- Event pasa filtros (REQ7)\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"betId\": \"bet_789\",\n  \"eventId\": \"evt_123\",\n  \"option\": \"home\",\n  \"amount\": 50.00,\n  \"oddValue\": 2.50,\n  \"potentialWin\": 125.00,\n  \"status\": \"pending\"\n}\n```"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ðŸ“… 4. Events (Eventos)",
+      "description": "Consultar eventos deportivos",
+      "item": [
+        {
+          "name": "List Events (REQ5 + REQ7)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Array of events', () => {",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res).to.be.an('array');",
+                  "    if (res.length > 0) {",
+                  "        pm.expect(res[0]).to.have.property('eventId');",
+                  "        pm.expect(res[0]).to.have.property('homeTeam');",
+                  "        pm.expect(res[0]).to.have.property('odds');",
+                  "        pm.collectionVariables.set('eventId', res[0].eventId);",
+                  "        console.log('âœ… Event ID guardado:', res[0].eventId);",
+                  "    }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/events?status=upcoming&league=Premier%20League",
+              "host": ["{{baseUrl}}"],
+              "path": ["events"],
+              "query": [
+                {"key": "status", "value": "upcoming", "description": "upcoming | live | finished"},
+                {"key": "league", "value": "Premier League", "disabled": true}
+              ]
+            },
+            "description": "**REQ5 + REQ7**: Listar eventos con filtros aplicados.\n\n**Filtros automÃ¡ticos:**\n1. League blacklist\n2. Max odds multiplier\n3. Max single odd\n\n**Response:**\n```json\n[\n  {\n    \"eventId\": \"evt_123\",\n    \"homeTeam\": \"Real Madrid\",\n    \"awayTeam\": \"Barcelona\",\n    \"league\": \"La Liga\",\n    \"status\": \"upcoming\",\n    \"startTime\": \"2025-11-25T20:00:00Z\",\n    \"odds\": {\n      \"home\": 2.10,\n      \"draw\": 3.40,\n      \"away\": 3.80\n    }\n  }\n]\n```"
+          }
+        },
+        {
+          "name": "SSE Stream - Odds Updates (REQ13)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Accept", "value": "text/event-stream"},
+              {"key": "Authorization", "value": "Bearer {{accessToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/stream",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "stream"]
+            },
+            "description": "**REQ13**: Server-Sent Events para actualizaciones en tiempo real.\n\n**âš ï¸ Nota:** Postman no soporta bien SSE. Usar:\n\n**Con curl:**\n```bash\ncurl -N -H \"Authorization: Bearer $TOKEN\" \\\n  http://localhost/events/stream\n```\n\n**Con JavaScript:**\n```js\nconst eventSource = new EventSource('/events/stream');\neventSource.addEventListener('odds-update', (e) => {\n  console.log('Odds:', JSON.parse(e.data));\n});\n```\n\n**Event format:**\n```\nevent: odds-update\ndata: {\"eventId\":\"evt_123\",\"odds\":{\"home\":2.05,\"draw\":3.50,\"away\":3.85}}\n\n: heartbeat\n```"
+          }
+        }
+      ]
+    },
+    {
+      "name": "âš–ï¸ 5. Fiscal Operations",
+      "description": "Operaciones exclusivas de fiscal/admin",
+      "item": [
+        {
+          "name": "Set Event Result (REQ8)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Result set', () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.success).to.be.true;",
+                  "    if (res.report) {",
+                  "        console.log('ðŸ“Š Profit:', res.report.profit);",
+                  "        console.log('ðŸ“ˆ Margin:', res.report.profitMargin + '%');",
+                  "    }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{fiscalToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"localGoals\": 2,\n  \"visitorGoals\": 1\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/events/result",
+              "host": ["{{baseUrl}}"],
+              "path": ["events", "result"]
+            },
+            "description": "**REQ8**: Establecer resultado final de un evento.\n\n**Auth:** Requiere role `fiscal` o `admin`\n\n**Proceso:**\n1. Actualizar status â†’ `finished`\n2. Calcular apuestas ganadoras\n3. Actualizar balances\n4. Generar reporte de rentabilidad\n5. NotificaciÃ³n a Slack (REQ10)\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"report\": {\n    \"eventId\": \"evt_123\",\n    \"result\": \"2-1\",\n    \"winner\": \"home\",\n    \"betsReceived\": 1523,\n    \"betsWon\": 412,\n    \"totalStaked\": 45600.00,\n    \"totalPaid\": 38200.00,\n    \"profit\": 7400.00,\n    \"profitMargin\": 16.23\n  }\n}\n```"
+          }
+        },
+        {
+          "name": "Get Filters",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/filters",
+              "host": ["{{baseUrl}}"],
+              "path": ["filters"]
+            },
+            "description": "Obtener configuraciÃ³n actual de filtros.\n\n**Response:**\n```json\n[\n  {\n    \"id\": 1,\n    \"type\": \"league_blacklist\",\n    \"value\": \"Serie B,Championship\",\n    \"active\": true,\n    \"updatedAt\": \"2025-11-20T...\"\n  },\n  {\n    \"id\": 2,\n    \"type\": \"max_odds_multiplier\",\n    \"value\": \"50\",\n    \"active\": true,\n    \"updatedAt\": \"2025-11-20T...\"\n  }\n]\n```"
+          }
+        },
+        {
+          "name": "Create Filter (REQ7)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{fiscalToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"league_blacklist\",\n  \"value\": \"Serie B,League Two,Segunda Division\",\n  \"active\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/filters",
+              "host": ["{{baseUrl}}"],
+              "path": ["filters"]
+            },
+            "description": "**REQ7**: Crear nuevo filtro.\n\n**Tipos disponibles:**\n- `league_blacklist`: Ligas prohibidas (CSV)\n- `max_odds_multiplier`: Max (home Ã— draw Ã— away)\n- `max_single_odd`: Max valor individual\n\n**Ejemplos:**\n```json\n// Blacklist\n{\n  \"type\": \"league_blacklist\",\n  \"value\": \"Serie B,League Two\",\n  \"active\": true\n}\n\n// Max multiplier\n{\n  \"type\": \"max_odds_multiplier\",\n  \"value\": \"50\",\n  \"active\": true\n}\n\n// Max single odd\n{\n  \"type\": \"max_single_odd\",\n  \"value\": \"6.0\",\n  \"active\": true\n}\n```"
+          }
+        },
+        {
+          "name": "Update Filter",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{fiscalToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": \"Serie B,Championship,League Two\",\n  \"active\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/filters/:filterId",
+              "host": ["{{baseUrl}}"],
+              "path": ["filters", ":filterId"],
+              "variable": [
+                {"key": "filterId", "value": "1"}
+              ]
+            },
+            "description": "Actualizar un filtro existente."
+          }
+        },
+        {
+          "name": "Delete Filter",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{fiscalToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/filters/:filterId",
+              "host": ["{{baseUrl}}"],
+              "path": ["filters", ":filterId"],
+              "variable": [
+                {"key": "filterId", "value": "1"}
+              ]
+            },
+            "description": "Eliminar un filtro."
+          }
+        },
+        {
+          "name": "Generate Weekly Report (REQ9)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{fiscalToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"startDate\": \"2025-11-17\",\n  \"endDate\": \"2025-11-23\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/reports/weekly",
+              "host": ["{{baseUrl}}"],
+              "path": ["reports", "weekly"]
+            },
+            "description": "**REQ9**: Generar reporte semanal.\n\n**Auth:** Requiere role `admin`\n\n**Proceso:**\n1. Calcular stats del perÃ­odo\n2. Generar reporte\n3. Enviar a Slack (REQ10)\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"message\": \"Weekly report sent to Slack\",\n  \"report\": {\n    \"weekStart\": \"2025-11-17\",\n    \"weekEnd\": \"2025-11-23\",\n    \"totalEvents\": 87,\n    \"finishedEvents\": 65,\n    \"upcomingEvents\": 22,\n    \"totalBets\": 12455,\n    \"winningBets\": 4821,\n    \"totalStaked\": 456700.00,\n    \"totalPaid\": 389200.00,\n    \"profit\": 67500.00,\n    \"profitMargin\": 14.78\n  }\n}\n```"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ðŸ¥ 6. Health & Monitoring",
+      "description": "Health checks y mÃ©tricas",
+      "item": [
+        {
+          "name": "Web API - Health",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Health check del Web API.\n\n**Checks:**\n- Redis connection\n- Core service connectivity\n- RabbitMQ connection\n\n**Response:**\n```json\n{\n  \"status\": \"healthy\",\n  \"timestamp\": \"2025-11-23T...\",\n  \"checks\": {\n    \"redis\": {\"status\": \"up\"},\n    \"core\": {\"status\": \"up\"},\n    \"rabbitmq\": {\"status\": \"up\"}\n  }\n}\n```"
+          }
+        },
+        {
+          "name": "Web API - Ready",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ready",
+              "host": ["{{baseUrl}}"],
+              "path": ["ready"]
+            },
+            "description": "Readiness probe (Kubernetes)."
+          }
+        },
+        {
+          "name": "Core API - Health",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{coreUrl}}/health",
+              "host": ["{{coreUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Health check del Core API.\n\n**Checks:**\n- MySQL connection\n- MongoDB connection\n- Redis connection\n- RabbitMQ connection"
+          }
+        },
+        {
+          "name": "Core API - Metrics",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{coreUrl}}/metrics",
+              "host": ["{{coreUrl}}"],
+              "path": ["metrics"]
+            },
+            "description": "MÃ©tricas de Prometheus."
+          }
+        },
+        {
+          "name": "Notification Service - Health",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{notificationUrl}}/health",
+              "host": ["{{notificationUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Health del Notification Service.\n\n**Checks:**\n- RabbitMQ connection\n- Slack API connectivity"
+          }
+        },
+        {
+          "name": "Payment Service - Health",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{paymentUrl}}/health",
+              "host": ["{{paymentUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Health del Payment Service."
+          }
+        },
+        {
+          "name": "LSO Adapter - Health",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{lsoAdapterUrl}}/health",
+              "host": ["{{lsoAdapterUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Health del LSO Adapter."
+          }
+        },
+        {
+          "name": "LSO Generator - Health",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{lsoGeneratorUrl}}/health",
+              "host": ["{{lsoGeneratorUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Health del LSO Generator."
+          }
+        }
+      ]
+    },
+    {
+      "name": "ðŸ§ª 7. Dev & Testing",
+      "description": "Endpoints de desarrollo y testing",
+      "item": [
+        {
+          "name": "Generate Mock Payment Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const res = pm.response.json();",
+                  "    pm.collectionVariables.set('paymentToken', res.token);",
+                  "    console.log('âœ… Payment token:', res.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4242424242424242\",\n  \"cvv\": \"123\",\n  \"expMonth\": \"12\",\n  \"expYear\": \"2026\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/dev/payment/mock-token",
+              "host": ["{{baseUrl}}"],
+              "path": ["dev", "payment", "mock-token"]
+            },
+            "description": "**DEV ONLY**: Generar token de pago mock.\n\n**Test cards:**\n- Success: `4242424242424242`\n- Decline: `4000000000000002`\n- Insufficient: `4000000000009995`\n\n**Response:**\n```json\n{\n  \"token\": \"tok_test_1234567890\",\n  \"cardBrand\": \"visa\",\n  \"last4\": \"4242\"\n}\n```"
+          }
+        },
+        {
+          "name": "Dev Info",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/dev/info",
+              "host": ["{{baseUrl}}"],
+              "path": ["dev", "info"]
+            },
+            "description": "InformaciÃ³n del entorno de desarrollo.\n\n**Response:**\n```json\n{\n  \"environment\": \"development\",\n  \"services\": {\n    \"core\": \"http://core:3001\",\n    \"payment\": \"http://payment-service:3005\",\n    \"notification\": \"http://notification-service:3002\"\n  },\n  \"features\": {\n    \"mockPayments\": true,\n    \"oauth\": false\n  }\n}\n```"
+          }
+        },
+        {
+          "name": "JWKS Public Keys",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/.well-known/jwks.json",
+              "host": ["{{baseUrl}}"],
+              "path": [".well-known", "jwks.json"]
+            },
+            "description": "JSON Web Key Set (JWKS) para verificaciÃ³n de tokens.\n\n**Response:**\n```json\n{\n  \"keys\": [\n    {\n      \"kty\": \"RSA\",\n      \"n\": \"0vx7...\",\n      \"e\": \"AQAB\",\n      \"alg\": \"RS256\",\n      \"use\": \"sig\"\n    }\n  ]\n}\n```"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ðŸ”Œ 8. LSO Integration (REQ11)",
+      "description": "IntegraciÃ³n con LSO (Licensed Sports Oracle)",
+      "item": [
+        {
+          "name": "LSO Adapter - Health",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{lsoAdapterUrl}}/health",
+              "host": ["{{lsoAdapterUrl}}"],
+              "path": ["health"]
+            },
+            "description": "**REQ11**: Health del LSO Adapter.\n\n**Verifica:**\n- RabbitMQ connection\n- JWS Service\n- Redis connection"
+          }
+        },
+        {
+          "name": "LSO Adapter - Stats",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{lsoAdapterUrl}}/stats",
+              "host": ["{{lsoAdapterUrl}}"],
+              "path": ["stats"]
+            },
+            "description": "EstadÃ­sticas del LSO Adapter.\n\n**Response:**\n```json\n{\n  \"eventsProcessed\": 1245,\n  \"oddsProcessed\": 3735,\n  \"lastUpdate\": \"2025-11-23T...\",\n  \"queueSize\": 5\n}\n```"
+          }
+        },
+        {
+          "name": "LSO Generator - Health",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{lsoGeneratorUrl}}/health",
+              "host": ["{{lsoGeneratorUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Health del LSO Generator (AI).\n\n**Verifica:**\n- Google Gemini API\n- RabbitMQ connection"
+          }
+        },
+        {
+          "name": "LSO Generator - Generate Events (Manual)",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 10,\n  \"league\": \"Premier League\"\n}"
+            },
+            "url": {
+              "raw": "{{lsoGeneratorUrl}}/generate",
+              "host": ["{{lsoGeneratorUrl}}"],
+              "path": ["generate"]
+            },
+            "description": "**Manual**: Generar eventos con Google Gemini AI.\n\n**ParÃ¡metros:**\n- `count`: NÃºmero de eventos (1-50)\n- `league`: Liga especÃ­fica (opcional)\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"eventsGenerated\": 10,\n  \"published\": true\n}\n```"
+          }
+        },
+        {
+          "name": "LSO Generator - Update Odds (Manual)",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventIds\": [\"{{eventId}}\"]\n}"
+            },
+            "url": {
+              "raw": "{{lsoGeneratorUrl}}/update-odds",
+              "host": ["{{lsoGeneratorUrl}}"],
+              "path": ["update-odds"]
+            },
+            "description": "**Manual**: Actualizar odds de eventos especÃ­ficos.\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"oddsUpdated\": 1\n}\n```"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ðŸ”§ 9. Core Internal API",
+      "description": "Endpoints internos del Core (no expuestos pÃºblicamente)",
+      "item": [
+        {
+          "name": "Core - Place Bet (Internal)",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"eventId\": \"{{eventId}}\",\n  \"option\": \"home\",\n  \"amount\": 50\n}"
+            },
+            "url": {
+              "raw": "{{coreUrl}}/internal/bets",
+              "host": ["{{coreUrl}}"],
+              "path": ["internal", "bets"]
+            },
+            "description": "**Internal**: Endpoint usado por Web API para procesar apuestas."
+          }
+        },
+        {
+          "name": "Core - Get Wallet (Internal)",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{coreUrl}}/internal/wallet/{{email}}",
+              "host": ["{{coreUrl}}"],
+              "path": ["internal", "wallet", "{{email}}"]
+            },
+            "description": "**Internal**: Obtener wallet por email."
+          }
+        },
+        {
+          "name": "Core - Load Wallet (Internal)",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"amount\": 100,\n  \"transactionId\": \"ch_test_123\"\n}"
+            },
+            "url": {
+              "raw": "{{coreUrl}}/internal/wallet/load",
+              "host": ["{{coreUrl}}"],
+              "path": ["internal", "wallet", "load"]
+            },
+            "description": "**Internal**: Cargar wallet (llamado desde Web API)."
+          }
+        },
+        {
+          "name": "Core - Get Events (Internal)",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{coreUrl}}/internal/events?status=upcoming",
+              "host": ["{{coreUrl}}"],
+              "path": ["internal", "events"],
+              "query": [
+                {"key": "status", "value": "upcoming"}
+              ]
+            },
+            "description": "**Internal**: Listar eventos (sin filtros aplicados)."
+          }
+        },
+        {
+          "name": "Core - Create User (Internal)",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"newuser@example.com\",\n  \"role\": \"bettor\",\n  \"oauthProvider\": \"google\",\n  \"oauthId\": \"google_123456\"\n}"
+            },
+            "url": {
+              "raw": "{{coreUrl}}/internal/users",
+              "host": ["{{coreUrl}}"],
+              "path": ["internal", "users"]
+            },
+            "description": "**Internal**: Crear usuario (OAuth callback)."
+          }
+        },
+        {
+          "name": "Core - Validate User (Internal)",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"fiscal@wlsb.com\",\n  \"password\": \"fiscal_password_123\"\n}"
+            },
+            "url": {
+              "raw": "{{coreUrl}}/internal/users/validate",
+              "host": ["{{coreUrl}}"],
+              "path": ["internal", "users", "validate"]
+            },
+            "description": "**Internal**: Validar credenciales (fiscal login)."
+          }
+        },
+        {
+          "name": "Core - Get Filters (Internal)",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{coreUrl}}/internal/filters",
+              "host": ["{{coreUrl}}"],
+              "path": ["internal", "filters"]
+            },
+            "description": "**Internal**: Obtener filtros activos."
+          }
+        },
+        {
+          "name": "Core - Metrics (Internal)",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{coreUrl}}/internal/metrics",
+              "host": ["{{coreUrl}}"],
+              "path": ["internal", "metrics"]
+            },
+            "description": "**Internal**: MÃ©tricas internas.\n\n**Response:**\n```json\n{\n  \"totalBets\": 12455,\n  \"totalEvents\": 87,\n  \"totalUsers\": 542,\n  \"uptime\": 864000\n}\n```"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ðŸ’³ 10. Payment Service",
+      "description": "Servicio de procesamiento de pagos",
+      "item": [
+        {
+          "name": "Payment - Health",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{paymentUrl}}/health",
+              "host": ["{{paymentUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Health del Payment Service."
+          }
+        },
+        {
+          "name": "Payment - Process (Internal)",
+          "request": {
+            "auth": {"type": "noauth"},
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"tok_test_123\",\n  \"amount\": 100,\n  \"currency\": \"USD\",\n  \"userId\": \"{{userId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{paymentUrl}}/charge",
+              "host": ["{{paymentUrl}}"],
+              "path": ["charge"]
+            },
+            "description": "**Internal**: Procesar pago.\n\n**Response:**\n```json\n{\n  \"success\": true,\n  \"transactionId\": \"ch_abc123\",\n  \"amount\": 100.00,\n  \"status\": \"succeeded\"\n}\n```"
+          }
+        }
+      ]
+    }
+  ]
+}
+
