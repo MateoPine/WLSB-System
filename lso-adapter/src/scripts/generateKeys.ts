@@ -8,7 +8,7 @@ import * as path from 'path';
  */
 async function generateKeys() {
   console.log('╔════════════════════════════════════════╗');
-  console.log('║   🔐 RSA Key Pair Generator             ║');
+  console.log('║   RSA Key Pair Generator             ║');
   console.log('║   LSO Adapter - JWS Signing            ║');
   console.log('╚════════════════════════════════════════╝\n');
 
@@ -20,7 +20,7 @@ async function generateKeys() {
       // Check if keys already exist
       try {
         await fs.access(privateKeyPath);
-        console.log('⚠️  Keys already exist in ./keys/');
+        console.log('Keys already exist in ./keys/');
         console.log('');
 
         const readline = require('readline').createInterface({
@@ -34,7 +34,7 @@ async function generateKeys() {
         readline.close();
 
         if (answer.toLowerCase() !== 'y' && answer.toLowerCase() !== 'yes') {
-          console.log('❌ Operation cancelled. Existing keys retained.');
+          console.log('Operation cancelled. Existing keys retained.');
           process.exit(0);
         }
         console.log('');
@@ -45,23 +45,23 @@ async function generateKeys() {
     // Crear directorio si no existe
     await fs.mkdir(keysDir, { recursive: true });
 
-  console.log('🔄 Generating RSA key pair (2048 bits)...');
+  console.log('Generating RSA key pair (2048 bits)...');
     
     // Generar par de claves con jose
     const { publicKey, privateKey } = await jose.generateKeyPair('RS256', {
       modulusLength: 2048,
     });
 
-  console.log('✅ Key pair generated');
+  console.log('Key pair generated');
 
     // Exportar clave privada en formato PEM
-  console.log('💾 Saving private key...');
+  console.log('Saving private key...');
     const privatePEM = await jose.exportPKCS8(privateKey);
     await fs.writeFile(privateKeyPath, privatePEM, 'utf-8');
   console.log(`   → ${privateKeyPath}`);
 
     // Exportar clave pública en formato PEM
-  console.log('💾 Saving public key...');
+  console.log('Saving public key...');
     const publicPEM = await jose.exportSPKI(publicKey);
     await fs.writeFile(publicKeyPath, publicPEM, 'utf-8');
   console.log(`   → ${publicKeyPath}`);
@@ -73,26 +73,26 @@ async function generateKeys() {
   console.log(`   → ${jwkPath}`);
 
     // Mostrar información de la clave pública
-  console.log('\n📊 Key information:');
+  console.log('\nKey information:');
   console.log(`   Algorithm: RS256`);
   console.log(`   Size: 2048 bits`);
   console.log(`   Format: PEM + JWK`);
 
     // Mostrar extracto de la clave pública
     const publicLines = publicPEM.split('\n');
-  console.log('\n🔑 Public key (excerpt):');
+  console.log('\nPublic key (excerpt):');
   console.log(`   ${publicLines[0]}`);
   console.log(`   ${publicLines[1].substring(0, 50)}...`);
   console.log(`   ...`);
   console.log(`   ${publicLines[publicLines.length - 2]}`);
 
   console.log('\n⚠️  IMPORTANT:');
-  console.log('   ✅ Public key: can be shared (JWKS endpoint)');
-  console.log('   ❌ Private key: NEVER commit to git');
-  console.log('   📝 Already in .gitignore: keys/private.key');
+  console.log('   Public key: can be shared (JWKS endpoint)');
+  console.log('   Private key: NEVER commit to git');
+  console.log('   Already in .gitignore: keys/private.key');
 
-  console.log('\n✨ Keys generated successfully!');
-  console.log('\n💡 Next steps:');
+  console.log('\nKeys generated successfully!');
+  console.log('\nNext steps:');
   console.log('   1. Keys are ready to use');
   console.log('   2. Copy .env.example to .env if you haven\'t');
   console.log('   3. The adapter can now sign with JWS');
@@ -100,7 +100,7 @@ async function generateKeys() {
   console.log('');
 
   } catch (error) {
-    console.error('\n❌ Error generating keys:');
+    console.error('\nError generating keys:');
     if (error instanceof Error) {
       console.error(`   ${error.message}`);
     } else {

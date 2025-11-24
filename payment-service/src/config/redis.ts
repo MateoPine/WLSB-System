@@ -11,15 +11,15 @@ const redisClient = new Redis({
 });
 
 redisClient.on('connect', () => {
-  console.log('[PaymentService] ✅ Redis connected');
+  console.log('[PaymentService]  Redis connected');
 });
 
 redisClient.on('error', (err) => {
-  console.error('[PaymentService] ❌ Redis error:', err);
+  console.error('[PaymentService]  Redis error:', err);
 });
 
 redisClient.on('ready', () => {
-  console.log('[PaymentService] 🔄 Redis ready');
+  console.log('[PaymentService]  Redis ready');
 });
 
 export default redisClient;

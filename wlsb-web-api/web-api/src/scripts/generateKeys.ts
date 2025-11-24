@@ -17,7 +17,7 @@ import path from 'path';
 const KEY_ID = 'web-api-key-001';
 const KEYS_DIR = path.join(__dirname, '../../keys');
 
-console.log('🔑 Generando claves RSA para Web API JWS signing...\n');
+console.log(' Generando claves RSA para Web API JWS signing...\n');
 
 // Generar par de claves RSA 2048 bits
 const { publicKey, privateKey } = generateKeyPairSync('rsa', {
@@ -40,13 +40,13 @@ if (!fs.existsSync(KEYS_DIR)) {
 // Guardar clave privada
 const privateKeyPath = path.join(KEYS_DIR, 'private.key');
 fs.writeFileSync(privateKeyPath, privateKey);
-console.log(`✅ Clave privada guardada: ${privateKeyPath}`);
-console.log('   ⚠️  NUNCA commitear esta clave al repositorio!\n');
+console.log(` Clave privada guardada: ${privateKeyPath}`);
+console.log('     NUNCA commitear esta clave al repositorio!\n');
 
 // Guardar clave pública
 const publicKeyPath = path.join(KEYS_DIR, 'public.key');
 fs.writeFileSync(publicKeyPath, publicKey);
-console.log(`✅ Clave pública guardada: ${publicKeyPath}\n`);
+console.log(` Clave pública guardada: ${publicKeyPath}\n`);
 
 // Generar JWK desde la clave pública
 // Extraer módulo (n) y exponente (e) del PEM
@@ -66,10 +66,10 @@ const publicJWK = {
 // Guardar JWK
 const jwkPath = path.join(KEYS_DIR, 'public.jwk');
 fs.writeFileSync(jwkPath, JSON.stringify(publicJWK, null, 2));
-console.log(`✅ JWK guardado: ${jwkPath}\n`);
+console.log(` JWK guardado: ${jwkPath}\n`);
 
-console.log('🎉 Claves RSA generadas exitosamente!');
-console.log('\n📝 Próximos pasos:');
+console.log(' Claves RSA generadas exitosamente!');
+console.log('\n Próximos pasos:');
 console.log('   1. Verificar que private.key está en .gitignore');
 console.log('   2. Iniciar Web API (inicializará JWS service)');
 console.log('   3. Verificar JWKS endpoint: GET /.well-known/jwks.json');

@@ -45,18 +45,18 @@ class RabbitMQService {
 
       // Manejar cierre de conexión
       this.connection.on('close', () => {
-        console.log('[RabbitMQService] ⚠️ Connection closed, attempting reconnect...');
+        console.log('[RabbitMQService]  Connection closed, attempting reconnect...');
         this.isConnected = false;
         this.scheduleReconnect();
       });
 
       this.connection.on('error', (err: any) => {
-        console.error('[RabbitMQService] ❌ Connection error:', err.message);
+        console.error('[RabbitMQService]  Connection error:', err.message);
         this.isConnected = false;
       });
 
     } catch (error: any) {
-      console.error('[RabbitMQService] ❌ Failed to connect:', error.message);
+      console.error('[RabbitMQService]  Failed to connect:', error.message);
       this.isConnected = false;
       this.scheduleReconnect();
       throw error;
@@ -73,7 +73,7 @@ class RabbitMQService {
 
     this.reconnectTimer = setTimeout(async () => {
       this.reconnectTimer = null;
-      console.log('[RabbitMQService] 🔄 Attempting to reconnect...');
+      console.log('[RabbitMQService]  Attempting to reconnect...');
       try {
         await this.connect();
       } catch (error) {
@@ -106,7 +106,7 @@ class RabbitMQService {
       // Bind queue al exchange con routing key
       await this.channel.bindQueue(queueName, rabbitmqConfig.exchange, routingKey);
 
-      console.log('[RabbitMQService] 📥 Queue setup complete', {
+      console.log('[RabbitMQService]  Queue setup complete', {
         queue: queueName,
         exchange: rabbitmqConfig.exchange,
         routingKey: routingKey
@@ -115,14 +115,14 @@ class RabbitMQService {
       // Consumir mensajes
       await this.channel.consume(queueName, async (msg: any) => {
         if (!msg) {
-          console.warn('[RabbitMQService] ⚠️ Received null message');
+          console.warn('[RabbitMQService]  Received null message');
           return;
         }
 
         try {
           const data = JSON.parse(msg.content.toString());
           
-          console.log('[RabbitMQService] 📨 Message received', {
+          console.log('[RabbitMQService]  Message received', {
             type: 'odds-update',
             eventId: data.eventId,
             routingKey: msg.fields.routingKey
@@ -135,7 +135,7 @@ class RabbitMQService {
           this.channel?.ack(msg);
 
         } catch (error: any) {
-          console.error('[RabbitMQService] ❌ Error processing message:', {
+          console.error('[RabbitMQService]  Error processing message:', {
             error: error.message,
             messageId: msg.properties.messageId
           });
@@ -146,10 +146,10 @@ class RabbitMQService {
         }
       }, { noAck: false }); // ACK manual
 
-      console.log('[RabbitMQService] 👂 Listening for messages on', queueName);
+      console.log('[RabbitMQService]  Listening for messages on', queueName);
 
     } catch (error: any) {
-      console.error('[RabbitMQService] ❌ Failed to setup consumer:', error.message);
+      console.error('[RabbitMQService]  Failed to setup consumer:', error.message);
       throw error;
     }
   }
@@ -182,9 +182,9 @@ class RabbitMQService {
       }
 
       this.isConnected = false;
-      console.log('[RabbitMQService] 👋 Disconnected');
+      console.log('[RabbitMQService]  Disconnected');
     } catch (error: any) {
-      console.error('[RabbitMQService] ❌ Error during close:', error.message);
+      console.error('[RabbitMQService]  Error during close:', error.message);
     }
   }
 }

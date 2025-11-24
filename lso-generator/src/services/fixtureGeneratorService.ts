@@ -11,7 +11,7 @@ export class FixtureGeneratorService {
   private outputDir: string;
 
   constructor(apiKey: string, outputDir: string = './generated') {
-    console.log(`🚀 Initializing FixtureGeneratorService`);
+    console.log(` Initializing FixtureGeneratorService`);
     this.client = new GeminiClient(apiKey);
     this.outputDir = outputDir;
   }
@@ -20,18 +20,18 @@ export class FixtureGeneratorService {
    * Generate weekly fixtures using Gemini
    */
   async generateWeeklyFixtures(eventsCount: number = 20): Promise<WeeklyFixtures> {
-    console.log(`\n⚽ Generating ${eventsCount} football matches...`);
+    console.log(`\n Generating ${eventsCount} football matches...`);
     
     const startTime = Date.now();
     const fixtures = await this.client.generateWeeklyFixtures(eventsCount);
     const duration = Date.now() - startTime;
 
-    console.log(`\n✅ Generation completed in ${(duration / 1000).toFixed(2)}s`);
-    console.log(`📊 Matches generated: ${fixtures.fixtures.length}`);
-    console.log(`📅 Week: ${new Date(fixtures.weekStart).toLocaleDateString()} - ${new Date(fixtures.weekEnd).toLocaleDateString()}`);
+    console.log(`\n Generation completed in ${(duration / 1000).toFixed(2)}s`);
+    console.log(` Matches generated: ${fixtures.fixtures.length}`);
+    console.log(` Week: ${new Date(fixtures.weekStart).toLocaleDateString()} - ${new Date(fixtures.weekEnd).toLocaleDateString()}`);
 
     const leagueCounts = this.getLeaguesSummary(fixtures);
-    console.log('\n🏆 League distribution:');
+    console.log('\n League distribution:');
     Object.entries(leagueCounts).forEach(([league, count]) => {
       console.log(`   ${league}: ${count} matches`);
     });
@@ -56,7 +56,7 @@ export class FixtureGeneratorService {
       'utf-8'
     );
 
-    console.log(`\n💾 Fixtures saved to: ${filepath}`);
+    console.log(`\n Fixtures saved to: ${filepath}`);
     
     return filepath;
   }

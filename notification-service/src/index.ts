@@ -15,7 +15,7 @@ let isShuttingDown = false;
 
 async function main() {
   try {
-    console.log('🚀 Starting Notification Service...');
+    console.log(' Starting Notification Service...');
     console.log(`Environment: ${config.server.nodeEnv}`);
 
     // 1. Initialize Slack Adapter (optional)
@@ -27,18 +27,18 @@ async function main() {
         await slackAdapter.initialize();
         adapters.push(slackAdapter);
       } catch (error) {
-        console.warn('⚠️  Failed to initialize Slack adapter:', error);
+        console.warn('  Failed to initialize Slack adapter:', error);
         console.warn('   Continuing without Slack notifications');
       }
     } else {
-      console.log('\n⚠️  Slack not configured, skipping Slack adapter');
+      console.log('\n  Slack not configured, skipping Slack adapter');
     }
 
     // 2. Create Notification Service with adapters (extensible)
     const notificationService = new NotificationService(adapters);
 
     // 3. Initialize RabbitMQ Consumer
-    console.log('\n🐰 Initializing RabbitMQ Consumer...');
+    console.log('\n Initializing RabbitMQ Consumer...');
     const rabbitMQConsumer = new RabbitMQConsumer(config.rabbitmq);
     await rabbitMQConsumer.connect();
 
@@ -55,12 +55,12 @@ async function main() {
     app.use('/api/v1', createHealthRouter(notificationService, rabbitMQConsumer));
 
     const server = app.listen(config.server.port, () => {
-      console.log(`\n✅ Notification Service is running!`);
+      console.log(`\n Notification Service is running!`);
       console.log(`   - HTTP Server: http://localhost:${config.server.port}`);
       console.log(`   - Health Check: http://localhost:${config.server.port}/api/v1/health`);
       console.log(`   - RabbitMQ Queue: ${config.rabbitmq.queue}`);
       console.log(`   - Slack Channel: #${config.slack.channel}`);
-      console.log('\n👂 Listening for notifications...\n');
+      console.log('\n Listening for notifications...\n');
     });
 
     // Graceful shutdown handlers
@@ -82,7 +82,7 @@ async function main() {
         await rabbitMQConsumer.close();
         console.log('RabbitMQ connection closed');
 
-        console.log('✅ Shutdown complete');
+        console.log(' Shutdown complete');
         process.exit(0);
       } catch (error) {
         console.error('Error during shutdown:', error);
@@ -103,7 +103,7 @@ async function main() {
       shutdown('UNCAUGHT_EXCEPTION');
     });
   } catch (error) {
-    console.error('❌ Failed to start Notification Service:', error);
+    console.error(' Failed to start Notification Service:', error);
     process.exit(1);
   }
 }

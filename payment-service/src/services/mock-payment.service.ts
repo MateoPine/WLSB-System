@@ -79,7 +79,7 @@ class MockPaymentService {
    * Migrated from Core MockPaymentAdapter.ts
    */
   async charge(userId: string, amount: number, token: string): Promise<ChargeResult> {
-    console.log(`[MockPayment] 💳 Processing charge for user ${userId}: $${amount}`);
+    console.log(`[MockPayment]  Processing charge for user ${userId}: $${amount}`);
     
     // Validar formato de token
     if (!token.startsWith('tok_mock_')) {
@@ -104,11 +104,11 @@ class MockPaymentService {
     const delay = Math.random() * 400 + 100;
     await new Promise(resolve => setTimeout(resolve, delay));
     
-    console.log(`[MockPayment] ⏱️  Simulated processing delay: ${Math.round(delay)}ms`);
+    console.log(`[MockPayment]   Simulated processing delay: ${Math.round(delay)}ms`);
     
     // Simular 5% de rechazos aleatorios (como pasarelas reales)
     if (Math.random() < 0.05) {
-      console.warn(`[MockPayment] ⚠️  Simulated payment decline`);
+      console.warn(`[MockPayment]   Simulated payment decline`);
       throw new Error('Payment declined - insufficient funds');
     }
     
@@ -117,7 +117,7 @@ class MockPaymentService {
     
     const transactionId = `ch_mock_${Date.now()}_${userId}`;
     
-    console.log(`[MockPayment] ✅ Charge successful: ${transactionId}`);
+    console.log(`[MockPayment]  Charge successful: ${transactionId}`);
     
     // Éxito
     return {

@@ -22,7 +22,7 @@ let updateCount = 0;
  * Load original fixtures
  */
 async function loadFixtures(): Promise<void> {
-  console.log('📂 Loading fixtures...');
+  console.log(' Loading fixtures...');
 
   try {
     const generatedDir = path.resolve('./generated');
@@ -30,7 +30,7 @@ async function loadFixtures(): Promise<void> {
     const jsonFiles = files.filter((f) => f.startsWith('fixtures-') && f.endsWith('.json'));
 
     if (jsonFiles.length === 0) {
-      console.error('❌ No fixtures found in ./generated/');
+      console.error(' No fixtures found in ./generated/');
       console.error('   Run: npm run generate');
       process.exit(1);
     }
@@ -49,10 +49,10 @@ async function loadFixtures(): Promise<void> {
     const content = await fs.readFile(latestFile.path, 'utf-8');
     originalFixtures = JSON.parse(content);
 
-  console.log(`✅ Fixtures loaded: ${latestFile.file}`);
+  console.log(` Fixtures loaded: ${latestFile.file}`);
   console.log(`   Total events: ${originalFixtures!.fixtures.length}`);
   } catch (error) {
-  console.error('❌ Error loading fixtures:', error);
+  console.error(' Error loading fixtures:', error);
     process.exit(1);
   }
 }
@@ -76,7 +76,7 @@ function identifyLiveMatches(): Event[] {
         matchStateService.advanceMatch(event.eventId);
       }
 
-      console.log(`\n🟢 Live match detected:`);
+      console.log(`\n Live match detected:`);
       console.log(`   ${event.homeTeam} vs ${event.awayTeam}`);
       console.log(`   Minute: ${state.minute}'`);
       console.log(`   Score: ${state.score.home} - ${state.score.away}`);
@@ -93,17 +93,17 @@ async function generateOddsUpdates(): Promise<void> {
   updateCount++;
   const timestamp = new Date().toISOString();
 
-  console.log(`\n⏰ [${new Date().toLocaleTimeString()}] Update #${updateCount}`);
+  console.log(`\n [${new Date().toLocaleTimeString()}] Update #${updateCount}`);
 
   liveMatches = identifyLiveMatches();
 
   if (liveMatches.length === 0) {
-    console.log('⏸️  No live matches at the moment');
+    console.log('  No live matches at the moment');
     console.log('   Waiting for scheduled matches...');
     return;
   }
 
-  console.log(`\n⚽ Live matches: ${liveMatches.length}`);
+  console.log(`\n Live matches: ${liveMatches.length}`);
 
   const allOddsUpdates: Odds[] = [];
 
@@ -141,11 +141,11 @@ async function generateOddsUpdates(): Promise<void> {
     try {
       await rabbitmqClient.publishOddsUpdate(output);
     } catch (error) {
-      console.warn('⚠️  Could not publish to RabbitMQ:', error instanceof Error ? error.message : error);
+      console.warn('  Could not publish to RabbitMQ:', error instanceof Error ? error.message : error);
     }
   }
 
-  console.log(`\n✅ Update completed: ${allOddsUpdates.length} odds generated`);
+  console.log(`\n Update completed: ${allOddsUpdates.length} odds generated`);
 }
 
 /**
@@ -178,7 +178,7 @@ async function saveOddsUpdates(odds: Odds[], timestamp: string): Promise<any> {
  */
 async function start() {
   console.log('╔════════════════════════════════════════╗');
-  console.log('║   📡 LSO Odds Updater                  ║');
+  console.log('║    LSO Odds Updater                  ║');
   console.log('║   Real LSO Simulation                 ║');
   console.log('╚════════════════════════════════════════╝\n');
 
@@ -186,12 +186,12 @@ async function start() {
 
   const intervalSeconds = parseInt(process.env.ODDS_UPDATE_INTERVAL_SECONDS || '60', 10);
 
-  console.log('⚙️  Configuration:');
+  console.log('  Configuration:');
   console.log(`   Interval: ${intervalSeconds}s`);
   console.log(`   Output: ./generated/odds-update-*.json`);
   console.log('');
 
-  console.log('🎬 Starting LSO updater...');
+  console.log(' Starting LSO updater...');
   console.log('   (Press Ctrl+C to stop)\n');
 
   // Connect to RabbitMQ if configured
@@ -200,13 +200,13 @@ async function start() {
     try {
       console.log('📡 Connecting to RabbitMQ...');
       await rabbitmqClient.connect();
-      console.log('✅ RabbitMQ connected - odds will be published automatically\n');
+      console.log(' RabbitMQ connected - odds will be published automatically\n');
     } catch (error) {
-      console.warn('⚠️  Could not connect to RabbitMQ (will only save to disk):', error instanceof Error ? error.message : error);
+      console.warn('  Could not connect to RabbitMQ (will only save to disk):', error instanceof Error ? error.message : error);
       console.log('');
     }
   } else {
-    console.log('💡 RabbitMQ not configured - odds will only be saved to disk');
+    console.log(' RabbitMQ not configured - odds will only be saved to disk');
     console.log('   Add RABBITMQ_URL to .env to enable automatic publishing\n');
   }
 
@@ -218,17 +218,17 @@ async function start() {
     await generateOddsUpdates();
   });
 
-  console.log(`\n✅ LSO active - Next update in ${intervalSeconds}s`);
+  console.log(`\n LSO active - Next update in ${intervalSeconds}s`);
 
   setInterval(async () => {
-    console.log('\n🔄 Reloading fixtures...');
+    console.log('\n Reloading fixtures...');
     await loadFixtures();
   }, 10 * 60 * 1000);
 }
 
 process.on('SIGINT', async () => {
-  console.log('\n\n👋 Stopping LSO updater...');
-  console.log(`📊 Total updates generated: ${updateCount}`);
+  console.log('\n\n Stopping LSO updater...');
+  console.log(` Total updates generated: ${updateCount}`);
   
   try {
     await rabbitmqClient.disconnect();
@@ -238,8 +238,8 @@ process.on('SIGINT', async () => {
 });
 
 process.on('SIGTERM', async () => {
-  console.log('\n\n👋 Stopping LSO updater...');
-  console.log(`📊 Total updates generated: ${updateCount}`);
+  console.log('\n\n Stopping LSO updater...');
+  console.log(` Total updates generated: ${updateCount}`);
   
   try {
     await rabbitmqClient.disconnect();
@@ -249,6 +249,6 @@ process.on('SIGTERM', async () => {
 });
 
 start().catch((error) => {
-  console.error('❌ Fatal error:', error);
+  console.error(' Fatal error:', error);
   process.exit(1);
 });

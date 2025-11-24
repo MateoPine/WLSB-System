@@ -90,14 +90,14 @@ async function publishEvent(routingKey: string, eventData: any): Promise<boolean
     );
     
     if (published) {
-      console.log(`[RabbitMQ] ✅ Published event: ${routingKey}`);
+      console.log(`[RabbitMQ]  Published event: ${routingKey}`);
     } else {
-      console.warn(`[RabbitMQ] ⚠️ Event buffered: ${routingKey}`);
+      console.warn(`[RabbitMQ]  Event buffered: ${routingKey}`);
     }
     
     return published;
   } catch (error) {
-    console.error(`[RabbitMQ] ❌ Failed to publish ${routingKey}:`, (error as Error).message);
+    console.error(`[RabbitMQ]  Failed to publish ${routingKey}:`, (error as Error).message);
     throw error;
   }
 }

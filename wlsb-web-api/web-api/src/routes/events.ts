@@ -125,7 +125,7 @@ router.get('/stream', authenticate, (req: Request, res: Response) => {
     });
 
   } catch (error) {
-    console.error('[EventsRoute] ❌ SSE connection error:', error);
+    console.error('[EventsRoute]  SSE connection error:', error);
     
     // Si hay error, enviar respuesta de error y cerrar
     if (!res.headersSent) {

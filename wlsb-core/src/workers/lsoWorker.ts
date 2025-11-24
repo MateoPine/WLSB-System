@@ -30,7 +30,7 @@ async function handleMessage(msg: ConsumeMessage): Promise<void> {
   const startTime = Date.now();
   
   try {
-    console.log('\n=== 📥 Nuevo mensaje recibido ===');
+    console.log('\n===  Nuevo mensaje recibido ===');
     
     const content = msg.content.toString();
     const data = JSON.parse(content);
@@ -38,43 +38,43 @@ async function handleMessage(msg: ConsumeMessage): Promise<void> {
     console.log(`Tipo: ${data.type || 'unknown'}`);
     
     // 1. Verificar firma JWS
-    console.log('🔐 Verificando firma JWS...');
+    console.log(' Verificando firma JWS...');
     const verificationResult = await jwsVerificationService.verify(data.jws, 'lso-adapter');
     
     if (!verificationResult.valid) {
-      console.error('❌ Firma JWS inválida:', verificationResult.error);
+      console.error(' Firma JWS inválida:', verificationResult.error);
       
       // NACK sin requeue (mensaje corrupto)
       consumerChannel.nack(msg, false, false);
       return;
     }
     
-    console.log('✅ Firma JWS válida');
+    console.log(' Firma JWS válida');
     
     // 2. Anti-replay check (JTI)
     const jti = verificationResult.jti;
     if (!jti) {
-      console.error('❌ JTI no encontrado en payload');
+      console.error(' JTI no encontrado en payload');
       consumerChannel.nack(msg, false, false);
       return;
     }
     
-    console.log(`🔒 Verificando JTI: ${jti}`);
+    console.log(` Verificando JTI: ${jti}`);
     const replayCheck = await antiReplayService.checkAndMark(jti);
     
     if (!replayCheck.isNew) {
-      console.warn('⚠️  Replay attack detectado - mensaje duplicado');
+      console.warn('  Replay attack detectado - mensaje duplicado');
       consumerChannel.ack(msg); // ACK para no reprocesar
       return;
     }
     
-    console.log('✅ JTI nuevo - puede procesarse');
+    console.log(' JTI nuevo - puede procesarse');
     
     // 3. Procesar eventos y odds
     const payload = verificationResult.payload;
     
     if (payload.events && Array.isArray(payload.events)) {
-      console.log(`\n📋 Procesando ${payload.events.length} eventos...`);
+      console.log(`\n Procesando ${payload.events.length} eventos...`);
       
       for (const event of payload.events) {
         const result = await processingService.processEvent({
@@ -89,15 +89,15 @@ async function handleMessage(msg: ConsumeMessage): Promise<void> {
         });
         
         if (!result.success) {
-          console.error(`❌ Error procesando evento ${event.id}:`, result.error);
+          console.error(` Error procesando evento ${event.id}:`, result.error);
         } else if (result.filtered) {
-          console.log(`🚫 Evento ${event.id} filtrado (no cumple criterios)`);
+          console.log(` Evento ${event.id} filtrado (no cumple criterios)`);
         }
       }
     }
     
     if (payload.odds && Array.isArray(payload.odds)) {
-      console.log(`\n💰 Procesando ${payload.odds.length} odds...`);
+      console.log(`\n Procesando ${payload.odds.length} odds...`);
       
       for (const odd of payload.odds) {
         const result = await processingService.processOdds({
@@ -108,7 +108,7 @@ async function handleMessage(msg: ConsumeMessage): Promise<void> {
         });
         
         if (!result.success) {
-          console.error(`❌ Error procesando odd para evento ${odd.eventId}:`, result.error);
+          console.error(` Error procesando odd para evento ${odd.eventId}:`, result.error);
         }
       }
     }
@@ -117,10 +117,10 @@ async function handleMessage(msg: ConsumeMessage): Promise<void> {
     consumerChannel.ack(msg);
     
     const duration = Date.now() - startTime;
-    console.log(`\n✅ Mensaje procesado exitosamente en ${duration}ms\n`);
+    console.log(`\n Mensaje procesado exitosamente en ${duration}ms\n`);
     
   } catch (error) {
-    console.error('❌ Error procesando mensaje:', error);
+    console.error(' Error procesando mensaje:', error);
     
     // NACK con requeue (error temporal, reintentar)
     consumerChannel.nack(msg, false, true);
@@ -137,7 +137,7 @@ async function shutdown(signal: string): Promise<void> {
   
   isShuttingDown = true;
   
-  console.log(`\n🛑 ${signal} recibido - Iniciando shutdown graceful...`);
+  console.log(`\n ${signal} recibido - Iniciando shutdown graceful...`);
   
   try {
     // 1. Cerrar RabbitMQ (stop consuming)
@@ -155,11 +155,11 @@ async function shutdown(signal: string): Promise<void> {
     console.log('[Worker] Cerrando conexión Redis...');
     await redis.quit();
     
-    console.log('✅ Shutdown completado');
+    console.log(' Shutdown completado');
     process.exit(0);
     
   } catch (error) {
-    console.error('❌ Error durante shutdown:', error);
+    console.error(' Error durante shutdown:', error);
     process.exit(1);
   }
 }
@@ -169,30 +169,30 @@ async function shutdown(signal: string): Promise<void> {
  */
 async function start(): Promise<void> {
   try {
-    console.log('🚀 Iniciando LSO Core Worker...');
+    console.log(' Iniciando LSO Core Worker...');
     console.log(`Queue: ${QUEUE_NAME}`);
     console.log(`Prefetch: ${PREFETCH_COUNT}`);
     
     // 1. Verificar conexiones
-    console.log('\n📡 Verificando conexiones...');
+    console.log('\n Verificando conexiones...');
     
     // MySQL
     await sequelize.authenticate();
-    console.log('✅ MySQL conectado');
+    console.log(' MySQL conectado');
     
     // Redis
     await redis.ping();
-    console.log('✅ Redis conectado');
+    console.log(' Redis conectado');
     
     // JWS Verification Service
     const jwsHealthy = await jwsVerificationService.ping();
     if (!jwsHealthy) {
       throw new Error('LSO Adapter JWKS no disponible');
     }
-    console.log('✅ LSO Adapter JWKS disponible');
+    console.log(' LSO Adapter JWKS disponible');
     
     // 2. Iniciar consumer
-    console.log(`\n🎧 Iniciando consumer en queue: ${QUEUE_NAME}...`);
+    console.log(`\n Iniciando consumer en queue: ${QUEUE_NAME}...`);
     
     const { channel } = await consumeQueue(
       QUEUE_NAME,
@@ -202,14 +202,14 @@ async function start(): Promise<void> {
     
     consumerChannel = channel;
     
-    console.log('✅ Worker iniciado - Esperando mensajes...\n');
+    console.log(' Worker iniciado - Esperando mensajes...\n');
     
     // 3. Registrar handlers de shutdown
     process.on('SIGTERM', () => shutdown('SIGTERM'));
     process.on('SIGINT', () => shutdown('SIGINT'));
     
   } catch (error) {
-    console.error('❌ Error iniciando worker:', error);
+    console.error(' Error iniciando worker:', error);
     throw error;
   }
 }

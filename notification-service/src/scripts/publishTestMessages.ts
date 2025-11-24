@@ -86,12 +86,12 @@ async function publishTestMessages() {
     console.log('   - Period:', `${sampleWeeklyReport.weekStart} to ${sampleWeeklyReport.weekEnd}`);
     console.log('   - Events:', sampleWeeklyReport.totalEvents);
     console.log('   - Profit:', `$${sampleWeeklyReport.profit}`);
-    console.log('✅ Weekly Report published\n');
+    console.log(' Weekly Report published\n');
 
-    console.log('✨ All test messages published successfully!');
-    console.log('🔍 Check the notification-service logs and Slack channel #rentabilidad');
+    console.log(' All test messages published successfully!');
+    console.log(' Check the notification-service logs and Slack channel #rentabilidad');
   } catch (error) {
-    console.error('❌ Error publishing test messages:', error);
+    console.error(' Error publishing test messages:', error);
     process.exit(1);
   } finally {
     // Cleanup
@@ -101,7 +101,7 @@ async function publishTestMessages() {
     if (connection) {
       await (connection as any).close();
     }
-    console.log('\n🔌 Connection closed');
+    console.log('\n Connection closed');
     process.exit(0);
   }
 }

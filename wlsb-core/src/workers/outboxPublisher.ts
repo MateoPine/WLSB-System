@@ -13,7 +13,7 @@ class OutboxPublisher {
     }
     
     this.isRunning = true;
-    console.log('[OutboxPublisher] 🚀 Starting worker...');
+    console.log('[OutboxPublisher]  Starting worker...');
     console.log(`[OutboxPublisher] Polling every ${this.intervalMs}ms`);
     
     await this.processOutbox();
@@ -41,15 +41,15 @@ class OutboxPublisher {
           
           await OutboxRepository.markAsPublished(event.id);
           
-          console.log(`[OutboxPublisher] ✅ Published: ${event.event_type} (${event.aggregate_id})`);
+          console.log(`[OutboxPublisher]  Published: ${event.event_type} (${event.aggregate_id})`);
           
         } catch (error) {
-          console.error(`[OutboxPublisher] ❌ Failed to publish event ${event.id}:`, (error as Error).message);
+          console.error(`[OutboxPublisher]  Failed to publish event ${event.id}:`, (error as Error).message);
         }
       }
       
     } catch (error) {
-      console.error('[OutboxPublisher] ❌ Error processing outbox:', error);
+      console.error('[OutboxPublisher]  Error processing outbox:', error);
     }
   }
   
@@ -60,7 +60,7 @@ class OutboxPublisher {
     }
     
     this.isRunning = false;
-    console.log('[OutboxPublisher] 🛑 Worker stopped');
+    console.log('[OutboxPublisher]  Worker stopped');
   }
 }
 

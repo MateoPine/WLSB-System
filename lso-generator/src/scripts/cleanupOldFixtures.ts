@@ -20,7 +20,7 @@ async function cleanupOldFixtures() {
     try {
       await fs.access(outputDir);
     } catch {
-      console.log(`⚠️  Directory ${outputDir} does not exist. Nothing to clean.`);
+      console.log(`  Directory ${outputDir} does not exist. Nothing to clean.`);
       return;
     }
 
@@ -30,12 +30,12 @@ async function cleanupOldFixtures() {
     );
 
     if (fixtureFiles.length === 0) {
-      console.log('ℹ️  No fixture files found.');
+      console.log('  No fixture files found.');
       return;
     }
 
-    console.log(`📂 Found ${fixtureFiles.length} fixture file(s)`);
-    console.log(`🕒 Retention policy: ${retentionDays} days\n`);
+    console.log(` Found ${fixtureFiles.length} fixture file(s)`);
+    console.log(` Retention policy: ${retentionDays} days\n`);
 
     let deletedCount = 0;
     let keptCount = 0;
@@ -48,34 +48,34 @@ async function cleanupOldFixtures() {
 
       if (fileAge > retentionMs) {
         await fs.unlink(filepath);
-        console.log(`🗑️  Deleted: ${file} (${daysOld} days old)`);
+        console.log(`  Deleted: ${file} (${daysOld} days old)`);
         deletedCount++;
       } else {
-        console.log(`✅ Kept: ${file} (${daysOld} days old)`);
+        console.log(` Kept: ${file} (${daysOld} days old)`);
         keptCount++;
       }
     }
 
     console.log('\n╔════════════════════════════════════════╗');
-    console.log('║   🧹 Cleanup Completed                ║');
+    console.log('║    Cleanup Completed                ║');
     console.log('╚════════════════════════════════════════╝');
-    console.log(`\n📊 Summary:`);
+    console.log(`\n Summary:`);
     console.log(`   Deleted: ${deletedCount} file(s)`);
     console.log(`   Kept: ${keptCount} file(s)`);
     console.log('');
 
   } catch (error) {
-    console.error('❌ Error during cleanup:', error);
+    console.error(' Error during cleanup:', error);
     process.exit(1);
   }
 }
 
 cleanupOldFixtures()
   .then(() => {
-    console.log('✨ Cleanup process finished successfully');
+    console.log(' Cleanup process finished successfully');
     process.exit(0);
   })
   .catch((error) => {
-    console.error('❌ Fatal error:', error);
+    console.error(' Fatal error:', error);
     process.exit(1);
   });

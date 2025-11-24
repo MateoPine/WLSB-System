@@ -37,10 +37,10 @@ class SchedulerService {
    */
   start() {
     console.log('╔════════════════════════════════════════╗');
-    console.log('║   🤖 LSO Generator Scheduler          ║');
+    console.log('║    LSO Generator Scheduler          ║');
     console.log('╚════════════════════════════════════════╝\n');
 
-    console.log('📅 Schedule Configuration:');
+    console.log(' Schedule Configuration:');
     console.log(`   Fixture Generation: ${this.fixtureGenerationCron} (${this.describeCron(this.fixtureGenerationCron)})`);
     console.log(`   Cleanup Old Files:  ${this.cleanupCron} (${this.describeCron(this.cleanupCron)})`);
     console.log(`   Odds Updates:       Every ${this.oddsUpdateInterval / 1000}s (continuous)`);
@@ -48,33 +48,33 @@ class SchedulerService {
 
     // Schedule weekly fixture generation
     cron.schedule(this.fixtureGenerationCron, async () => {
-      console.log('\n🔔 [CRON] Weekly fixture generation triggered');
+      console.log('\n [CRON] Weekly fixture generation triggered');
       await this.runFixtureGeneration();
     });
 
     // Schedule weekly cleanup
     cron.schedule(this.cleanupCron, async () => {
-      console.log('\n🔔 [CRON] Weekly cleanup triggered');
+      console.log('\n [CRON] Weekly cleanup triggered');
       await this.runCleanup();
     });
 
     // Start continuous odds updates
     this.startOddsUpdater();
 
-    console.log('✅ Scheduler started successfully');
-    console.log('🔄 Running in daemon mode (continuous)');
-    console.log('⏸️  Press Ctrl+C to stop\n');
+    console.log(' Scheduler started successfully');
+    console.log(' Running in daemon mode (continuous)');
+    console.log('  Press Ctrl+C to stop\n');
 
     // Run initial fixture generation if no fixtures exist
     this.runInitialSetup();
 
     // Keep process alive
     process.on('SIGINT', () => {
-      console.log('\n\n⏹️  Shutting down scheduler...');
+      console.log('\n\n  Shutting down scheduler...');
       if (this.oddsUpdateTimer) {
         clearInterval(this.oddsUpdateTimer);
       }
-      console.log('👋 Goodbye!');
+      console.log(' Goodbye!');
       process.exit(0);
     });
   }
@@ -84,7 +84,7 @@ class SchedulerService {
    */
   private async runFixtureGeneration() {
     const startTime = Date.now();
-    console.log(`⏳ [${new Date().toISOString()}] Starting fixture generation...`);
+    console.log(` [${new Date().toISOString()}] Starting fixture generation...`);
     
     try {
       const { stdout, stderr } = await execAsync('npm run generate', {
@@ -95,9 +95,9 @@ class SchedulerService {
       const duration = ((Date.now() - startTime) / 1000).toFixed(2);
       console.log(stdout);
       if (stderr) console.error(stderr);
-      console.log(`✅ [${new Date().toISOString()}] Fixture generation completed in ${duration}s\n`);
+      console.log(` [${new Date().toISOString()}] Fixture generation completed in ${duration}s\n`);
     } catch (error: any) {
-      console.error(`❌ [${new Date().toISOString()}] Fixture generation failed:`, error.message);
+      console.error(` [${new Date().toISOString()}] Fixture generation failed:`, error.message);
     }
   }
 
@@ -106,7 +106,7 @@ class SchedulerService {
    */
   private async runCleanup() {
     const startTime = Date.now();
-    console.log(`⏳ [${new Date().toISOString()}] Starting cleanup...`);
+    console.log(` [${new Date().toISOString()}] Starting cleanup...`);
     
     try {
       const { stdout, stderr } = await execAsync('npm run cleanup', {
@@ -117,7 +117,7 @@ class SchedulerService {
       const duration = ((Date.now() - startTime) / 1000).toFixed(2);
       console.log(stdout);
       if (stderr) console.error(stderr);
-      console.log(`✅ [${new Date().toISOString()}] Cleanup completed in ${duration}s\n`);
+      console.log(` [${new Date().toISOString()}] Cleanup completed in ${duration}s\n`);
     } catch (error: any) {
       console.error(`❌ [${new Date().toISOString()}] Cleanup failed:`, error.message);
     }
@@ -127,7 +127,7 @@ class SchedulerService {
    * Start continuous odds updater
    */
   private startOddsUpdater() {
-    console.log(`🔄 Starting continuous odds updater (every ${this.oddsUpdateInterval / 1000}s)...`);
+    console.log(` Starting continuous odds updater (every ${this.oddsUpdateInterval / 1000}s)...`);
     
     // Run immediately on start
     this.runOddsUpdate();
@@ -143,7 +143,7 @@ class SchedulerService {
    */
   private async runOddsUpdate() {
     const timestamp = new Date().toISOString();
-    console.log(`📊 [${timestamp}] Running odds update cycle...`);
+    console.log(` [${timestamp}] Running odds update cycle...`);
     
     try {
       const { stdout } = await execAsync('npm run update-odds-once', {
@@ -152,7 +152,7 @@ class SchedulerService {
       });
       
       // Only log if there were actual updates
-      if (stdout.includes('📡 Publishing') || stdout.includes('✅ Published')) {
+      if (stdout.includes(' Publishing') || stdout.includes(' Published')) {
         console.log(stdout);
       }
     } catch (error: any) {
@@ -160,7 +160,7 @@ class SchedulerService {
       if (error.message.includes('No live matches found')) {
         // This is normal, don't log
       } else {
-        console.error(`⚠️  [${timestamp}] Odds update warning:`, error.message);
+        console.error(`  [${timestamp}] Odds update warning:`, error.message);
       }
     }
   }

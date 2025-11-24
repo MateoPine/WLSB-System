@@ -17,26 +17,26 @@ class RedisClient {
           return delay;
         },
         reconnectOnError: (err: Error) => {
-          console.error('❌ Redis reconnect on error:', err.message);
+          console.error(' Redis reconnect on error:', err.message);
           return true;
         }
       });
 
       this.client.on('connect', () => {
-        console.log('✅ Redis connected successfully');
+        console.log(' Redis connected successfully');
       });
 
       this.client.on('error', (err: Error) => {
-        console.error('❌ Redis connection error:', err.message);
+        console.error(' Redis connection error:', err.message);
       });
 
       this.client.on('ready', () => {
-        console.log('✅ Redis ready to accept commands');
+        console.log(' Redis ready to accept commands');
       });
 
       return this.client;
     } catch (error) {
-      console.error('❌ Failed to create Redis client:', (error as Error).message);
+      console.error(' Failed to create Redis client:', (error as Error).message);
       throw error;
     }
   }
@@ -51,7 +51,7 @@ class RedisClient {
   async disconnect(): Promise<void> {
     if (this.client) {
       await this.client.quit();
-      console.log('✅ Redis disconnected');
+      console.log(' Redis disconnected');
     }
   }
 }

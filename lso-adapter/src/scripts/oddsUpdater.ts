@@ -10,7 +10,7 @@ import jwsService from '../services/jwsService';
  */
 async function processOddsUpdate() {
   console.log('╔════════════════════════════════════════╗');
-  console.log('║   🔄 LSO Adapter - Odds Updates       ║');
+  console.log('║   LSO Adapter - Odds Updates       ║');
   console.log('╚════════════════════════════════════════╝\n');
 
   try {
@@ -20,8 +20,8 @@ async function processOddsUpdate() {
     const oddsFiles = files.filter((f) => f.startsWith('odds-update-') && f.endsWith('.json'));
 
     if (oddsFiles.length === 0) {
-      console.error('❌ No odds-update-*.json files found in ./generated/');
-      console.error('\n💡 Fix:');
+      console.error('No odds-update-*.json files found in ./generated/');
+      console.error('\nFix:');
       console.error('   1. Copy odds updates from the Generator:');
       console.error('      cp ../lso-generator/generated/odds-update-*.json ./generated/');
       console.error('   2. Or start the Generator updater:');
@@ -41,7 +41,7 @@ async function processOddsUpdate() {
     filesWithStats.sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
     const latestFile = filesWithStats[0];
 
-    console.log(`📁 File: ${latestFile.file}\n`);
+    console.log(`File: ${latestFile.file}\n`);
 
     // Read file
     const content = await fs.readFile(latestFile.path, 'utf-8');
@@ -49,11 +49,11 @@ async function processOddsUpdate() {
 
     // Validate it's an odds update
     if (data.type !== 'odds_update') {
-      console.error('❌ File is not an odds update');
+      console.error('File is not an odds update');
       process.exit(1);
     }
 
-    console.log('📊 Content:');
+    console.log('Content:');
     console.log(`   Update #: ${data.updateNumber}`);
     console.log(`   Live matches: ${data.liveMatchesCount}`);
     console.log(`   Odds: ${data.odds.length}`);
@@ -65,13 +65,13 @@ async function processOddsUpdate() {
     const result = await pipelineService.process(data);
 
     if (!result.valid) {
-      console.error('\n❌ Pipeline failed:');
+      console.error('\nPipeline failed:');
       result.errors.forEach((err) => console.error(`   - ${err}`));
       process.exit(1);
     }
 
     // Sign payload
-    console.log('\n🔐 Signing with JWS...');
+    console.log('\nSigning with JWS...');
     const payload = {
       events: result.events,
       odds: result.odds,
@@ -105,12 +105,12 @@ async function processOddsUpdate() {
 
     await fs.writeFile(outputPath, JSON.stringify(output, null, 2), 'utf-8');
 
-    console.log(`💾 Saved: ${outputFilename}`);
-    console.log('\n✅ Processing completed\n');
+    console.log(`Saved: ${outputFilename}`);
+    console.log('\nProcessing completed\n');
 
     process.exit(0);
   } catch (error) {
-    console.error('\n❌ Error:', error);
+    console.error('\nError:', error);
     process.exit(1);
   }
 }

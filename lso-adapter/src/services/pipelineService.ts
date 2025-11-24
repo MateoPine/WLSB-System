@@ -15,12 +15,12 @@ export class PipelineService {
    * Executes the full pipeline
    */
   async process(data: unknown): Promise<PipelineResult> {
-    console.log('\n🔄 Starting pipeline...');
+    console.log('\n Starting pipeline...');
     const errors: string[] = [];
     const warnings: string[] = [];
 
     // ===== ETAPA 1: VALIDATE =====
-  console.log('1️⃣  Validating structure...');
+  console.log('  Validating structure...');
     const validation = validationService.validate(data);
 
     if (!validation.valid || !validation.input) {
@@ -39,18 +39,18 @@ export class PipelineService {
       };
     }
 
-  console.log(`   ✅ Detected type: ${validation.type}`);
+  console.log(` Detected type: ${validation.type}`);
 
     let fixtures: Fixture[] = [];
 
     if (validation.type === 'fixtures') {
       const weeklyFixtures = validation.input as WeeklyFixtures;
       fixtures = weeklyFixtures.fixtures;
-      console.log(`   ✅ ${fixtures.length} valid fixtures`);
+      console.log(` ${fixtures.length} valid fixtures`);
     } else if (validation.type === 'odds_update') {
       const oddsUpdate = validation.input as OddsUpdate;
-      console.log(`   ✅ ${oddsUpdate.odds.length} valid odds updates`);
-      console.log(`   📊 Update #${oddsUpdate.updateNumber} (${oddsUpdate.liveMatchesCount} live matches)`);
+      console.log(` ${oddsUpdate.odds.length} valid odds updates`);
+      console.log(` Update #${oddsUpdate.updateNumber} (${oddsUpdate.liveMatchesCount} live matches)`);
       
       fixtures = this.createFixturesFromOddsUpdate(oddsUpdate);
     }
@@ -61,9 +61,9 @@ export class PipelineService {
     let deduplication;
     
     if (validation.type === 'fixtures') {
-      console.log('2️⃣  Deduplicating events...');
+      console.log(' Deduplicating events...');
       deduplication = await deduplicationService.deduplicate(fixtures);
-      console.log(`   ✅ ${deduplication.stats.unique} unique, ${deduplication.stats.duplicates} duplicates`);
+      console.log(` ${deduplication.stats.unique} unique, ${deduplication.stats.duplicates} duplicates`);
       
       if (deduplication.stats.duplicates > 0) {
         warnings.push(`${deduplication.stats.duplicates} duplicate events were filtered`);
@@ -71,7 +71,7 @@ export class PipelineService {
       
       fixtures = deduplication.unique;
     } else {
-      console.log('2️⃣  Skipping deduplication (odds updates are always new)');
+      console.log(' Skipping deduplication (odds updates are always new)');
       deduplication = {
         unique: fixtures,
         duplicates: [],
@@ -101,8 +101,8 @@ export class PipelineService {
     console.log('3️⃣  Mapping to internal format...');
     const mapped = mappingService.map(fixtures);
 
-    console.log(`   ✅ ${mapped.events.length} events mapped`);
-    console.log(`   ✅ ${mapped.odds.length} odds mapped`);
+    console.log(` ${mapped.events.length} events mapped`);
+    console.log(` ${mapped.odds.length} odds mapped`);
 
     const stats = {
       totalInput,
@@ -111,7 +111,7 @@ export class PipelineService {
       totalOdds: mapped.odds.length,
     };
 
-  console.log('\n✨ Pipeline completed');
+  console.log('\n Pipeline completed');
   console.log(`   Total input: ${stats.totalInput}`);
   console.log(`   Duplicates removed: ${stats.duplicatesRemoved}`);
   console.log(`   Valid events: ${stats.validEvents}`);
@@ -160,7 +160,7 @@ export class PipelineService {
       });
     });
 
-    console.log(`   📦 Created ${fixtures.length} containers for odds`);
+    console.log(` Created ${fixtures.length} containers for odds`);
     return fixtures;
   }
 

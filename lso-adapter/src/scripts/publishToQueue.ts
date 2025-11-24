@@ -10,7 +10,7 @@ import publisherService from '../services/publisherService';
  */
 async function publishToQueue() {
   console.log('╔════════════════════════════════════════╗');
-  console.log('║   📡 RabbitMQ Publisher                ║');
+  console.log('║   RabbitMQ Publisher                ║');
   console.log('║   LSO Adapter → Queue                  ║');
   console.log('╚════════════════════════════════════════╝\n');
 
@@ -28,8 +28,8 @@ async function publishToQueue() {
       const jsonFiles = files.filter((f) => f.startsWith('signed-') && f.endsWith('.json'));
 
       if (jsonFiles.length === 0) {
-        console.error('❌ No signed files found in ./output/');
-        console.error('\n💡 Fix:');
+        console.error('No signed files found in ./output/');
+        console.error('\n Fix:');
         console.error('   1. Process fixtures: npm run process-fixtures');
         console.error('   2. Or specify a file: npm run publish-to-queue ./output/signed-XXX.json');
         process.exit(1);
@@ -47,26 +47,26 @@ async function publishToQueue() {
       inputPath = path.join(outputDir, filesWithStats[0].file);
     }
 
-    console.log(`📁 File: ${inputPath}\n`);
+    console.log(` File: ${inputPath}\n`);
 
     const fileContent = await fs.readFile(inputPath, 'utf-8');
     const data = JSON.parse(fileContent);
 
     if (!data.jws || !data.payload) {
-      console.error('❌ Invalid file: must contain jws and payload');
+      console.error('Invalid file: must contain jws and payload');
       process.exit(1);
     }
 
     const { jws, payload, metadata } = data;
 
-    console.log('📊 File content:');
+    console.log(' File content:');
     console.log(`   Events: ${payload.events.length}`);
     console.log(`   Odds: ${payload.odds.length}`);
     console.log(`   Algorithm: ${metadata.algorithm}`);
     console.log(`   Signed at: ${new Date(metadata.signedAt).toLocaleString()}`);
 
     if (payload.events.length === 0 && payload.odds.length === 0) {
-      console.log('\n⚠️  No data to publish');
+      console.log('\n No data to publish');
       await rabbitmqClient.disconnect();
       process.exit(0);
     }
@@ -76,7 +76,7 @@ async function publishToQueue() {
       payload.odds
     );
 
-    console.log('\n📊 Queue statistics:');
+    console.log('\n Queue statistics:');
     const stats = await publisherService.getQueueStats();
     if (stats) {
       console.log(`   Queue: ${stats.queue}`);
@@ -85,15 +85,15 @@ async function publishToQueue() {
     }
 
     console.log('\n╔════════════════════════════════════════╗');
-    console.log('║   ✨ Publish Successful                ║');
+    console.log('║   Publish Successful                ║');
     console.log('╚════════════════════════════════════════╝');
-    console.log(`\n📈 Summary:`);
+    console.log(`\n Summary:`);
     console.log(`   Events published: ${result.eventsPublished}`);
     console.log(`   Odds published: ${result.oddsPublished}`);
     console.log(`   Total messages: ${result.total}`);
     console.log('');
 
-    console.log('💡 Next steps:');
+    console.log(' Next steps:');
     console.log('   1. Messages are in the lso.incoming.queue');
     console.log('   2. Core Workers (Day 9) will consume and process them');
     console.log('   3. For odds updates: npm run start-odds-updater');
@@ -103,11 +103,11 @@ async function publishToQueue() {
     process.exit(0);
 
   } catch (error) {
-    console.error('\n❌ Error during publish:');
+    console.error('\n Error during publish:');
     if (error instanceof Error) {
       console.error(`   ${error.message}`);
       if (process.env.NODE_ENV === 'development') {
-        console.error('\n📚 Stack trace:');
+        console.error('\n Stack trace:');
         console.error(error.stack);
       }
     }

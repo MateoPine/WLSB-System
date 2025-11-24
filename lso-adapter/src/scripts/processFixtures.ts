@@ -12,15 +12,15 @@ import { SignedPayload } from '../types/InternalTypes';
  */
 async function processFixtures() {
   console.log('╔════════════════════════════════════════╗');
-  console.log('║   ⚙️  LSO Adapter - Processor          ║');
+  console.log('║   LSO Adapter - Processor          ║');
   console.log('║   Pipeline + JWS Signing               ║');
   console.log('╚════════════════════════════════════════╝\n');
 
   try {
-    console.log('🚀 Initializing services...');
+    console.log('Initializing services...');
     await redisClient.connect();
     await jwsService.initialize();
-    console.log('✅ Services initialized\n');
+    console.log('Services initialized\n');
 
     const inputFile = process.argv[2];
     let inputPath: string;
@@ -33,8 +33,8 @@ async function processFixtures() {
       const jsonFiles = files.filter((f) => f.endsWith('.json'));
 
       if (jsonFiles.length === 0) {
-        console.error('❌ No JSON files found in ./generated/');
-        console.error('\n💡 Fix:');
+        console.error('No JSON files found in ./generated/');
+        console.error('\nFix:');
         console.error('   1. Generate fixtures with lso-generator');
         console.error('   2. Copy the file to ./generated/');
         console.error('   3. Or specify the file: npm run process-fixtures file.json');
@@ -53,17 +53,17 @@ async function processFixtures() {
       inputPath = path.join(generatedDir, filesWithStats[0].file);
     }
 
-    console.log(`📁 Input file: ${inputPath}`);
+    console.log(`Input file: ${inputPath}`);
 
-    console.log('📖 Reading fixtures...');
+    console.log('Reading fixtures...');
     const fileContent = await fs.readFile(inputPath, 'utf-8');
     const data = JSON.parse(fileContent);
-    console.log('✅ File read successfully\n');
+    console.log('File read successfully\n');
 
     const result = await pipelineService.process(data);
 
     if (!result.valid) {
-      console.error('\n❌ Pipeline failed:');
+      console.error('\nPipeline failed:');
       result.errors.forEach((error, index) => {
         console.error(`   ${index + 1}. ${error}`);
       });
@@ -71,19 +71,19 @@ async function processFixtures() {
     }
 
     if (result.warnings.length > 0) {
-      console.log('\n⚠️  Warnings:');
+      console.log('\nWarnings:');
       result.warnings.forEach((warning, index) => {
         console.log(`   ${index + 1}. ${warning}`);
       });
     }
 
     if (result.events.length === 0) {
-      console.log('\n⚠️  No new events to process');
+      console.log('\nNo new events to process');
       await redisClient.disconnect();
       process.exit(0);
     }
 
-    console.log('\n4️⃣  Preparing payload for JWS signing...');
+    console.log('\nPreparing payload for JWS signing...');
     const payload: SignedPayload = {
       events: result.events,
       odds: result.odds,
@@ -95,9 +95,9 @@ async function processFixtures() {
       },
     };
 
-    console.log('5️⃣  Signing with JWS (RS256)...');
+    console.log('Signing with JWS (RS256)...');
     const jws = await jwsService.sign(payload);
-    console.log('✅ JWS generated');
+    console.log('JWS generated');
     console.log(`   Length: ${jws.length} characters`);
 
     const parts = jws.split('.');
@@ -123,20 +123,20 @@ async function processFixtures() {
     };
 
     await fs.writeFile(outputFile, JSON.stringify(output, null, 2), 'utf-8');
-    console.log(`\n💾 Result saved: ${outputFile}`);
+    console.log(`\nResult saved: ${outputFile}`);
 
-    console.log('\n6️⃣  Verifying signature (test)...');
+    console.log('\nVerifying signature (test)...');
     const verified = await jwsService.verify(jws);
-    console.log('✅ Signature verified successfully');
+    console.log('Signature verified successfully');
     console.log(`   Issuer: ${verified.iss}`);
     console.log(`   JWT ID: ${verified.jti}`);
     console.log(`   Issued at: ${new Date(verified.iat * 1000).toISOString()}`);
     console.log(`   Expires at: ${new Date(verified.exp * 1000).toISOString()}`);
 
     console.log('\n╔════════════════════════════════════════╗');
-    console.log('║   ✨ Processing Completed              ║');
+    console.log('║   Processing Completed              ║');
     console.log('╚════════════════════════════════════════╝');
-    console.log(`\n📊 Summary:`);
+    console.log(`\n Summary:`);
     console.log(`   Input: ${result.stats.totalInput} events`);
     console.log(`   Duplicates removed: ${result.stats.duplicatesRemoved}`);
     console.log(`   Events processed: ${result.stats.validEvents}`);
@@ -144,7 +144,7 @@ async function processFixtures() {
     console.log(`   Output file: ${outputFile}`);
     console.log('');
 
-    console.log('💡 Next steps:');
+    console.log('Next steps:');
     console.log('   1. The JWS is ready to publish to RabbitMQ (Day 8)');
     console.log('   2. Check the JWKS endpoint: http://localhost:3001/.well-known/jwks.json');
     console.log('   3. Core can verify the signature using the JWKS');
@@ -154,7 +154,7 @@ async function processFixtures() {
     process.exit(0);
 
   } catch (error) {
-    console.error('\n❌ Error during processing:');
+    console.error('\n Error during processing:');
     if (error instanceof Error) {
       console.error(`   ${error.message}`);
       if (process.env.NODE_ENV === 'development') {
