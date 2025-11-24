@@ -1,6 +1,6 @@
-# WLSB - World Live Soccer Bets Platform
+# WLSB - World Live Soccer Bets Platform (Service: `wlsb-web-api`)
 
-Sistema de apuestas de fútbol en vivo con arquitectura de microservicios.
+Este README describe cómo trabajar con el servicio `wlsb-web-api` (Web API / Gateway) en este repositorio. Contiene instrucciones enfocadas en levantar y desarrollar sólo el servicio web y sus dependencias locales (Redis, MySQL, MongoDB, RabbitMQ, Nginx).
 
 ## 📋 Arquitectura
 
@@ -50,46 +50,44 @@ Sistema de apuestas de fútbol en vivo con arquitectura de microservicios.
 
 ### Prerequisitos
 
-- Docker >= 20.10
-- Docker Compose >= 2.0
+- Docker Desktop (con Docker Compose)
+- PowerShell (Windows)
 - Node.js >= 20 (solo para desarrollo local)
 
 ### 1. Configuración
 
-```bash
+```powershell
 # Clonar repositorio
 git clone <repository-url>
-cd wlsb-web-api
+Set-Location -Path wlsb-web-api
 
-# Copiar archivo de environment
-cp .env.example .env
-
-# Editar .env con tus valores
-nano .env
+# Copiar archivo de environment y editar (PowerShell)
+Copy-Item .env.example .env
+notepad .env
 ```
 
-### 2. Levantar el sistema
+### 2. Levantar el sistema (servicio local)
 
-```bash
-# Levantar todos los servicios (sin Core por ahora)
-docker-compose up -d redis mysql mongodb rabbitmq web-api nginx
+```powershell
+# Levantar dependencias y el servicio Web API usando el docker-compose local
+docker-compose -f docker-compose.yml up -d redis mysql mongodb rabbitmq web-api nginx
 
-# Ver logs
-docker-compose logs -f web-api
+# Ver logs del servicio web-api
+docker-compose -f docker-compose.yml logs -f web-api
 
-# Verificar salud
-curl http://localhost/health
+# Verificar health (PowerShell)
+Invoke-RestMethod -Uri http://localhost/health
 ```
 
 ### 3. Cuando Core esté listo (Dev 1)
 
-```bash
-# Levantar con Core
-docker-compose --profile with-core up -d
+```powershell
+# Levantar con Core profile (si está definido en este servicio)
+docker-compose -f docker-compose.yml --profile with-core up -d
 
-# Verificar todo el sistema
-curl http://localhost/health
-curl http://localhost:3001/health
+# Verificar salud del sistema y del Core
+Invoke-RestMethod -Uri http://localhost/health
+Invoke-RestMethod -Uri http://localhost:3001/health
 ```
 
 ## 📦 Servicios
@@ -108,62 +106,36 @@ curl http://localhost:3001/health
 
 ### Health Checks
 
-```bash
+```powershell
 # Nginx (load balancer)
-curl http://localhost/health
+Invoke-RestMethod -Uri http://localhost/health
 
 # Web API (directo)
-curl http://localhost:3000/health
+Invoke-RestMethod -Uri http://localhost:3000/health
 
 # Core API (cuando esté listo)
-curl http://localhost:3001/health
+Invoke-RestMethod -Uri http://localhost:3001/health
 ```
 
 ### Flujo Completo (E2E)
 
-```bash
+```powershell
 # 1. Login (OAuth mock)
-curl -X POST http://localhost/auth/external/callback \
-  -H "Content-Type: application/json" \
-  -d '{"code":"test-user"}'
-
-# Guardar el token recibido
-TOKEN="<token_recibido>"
+$resp = Invoke-RestMethod -Method Post -Uri http://localhost/auth/external/callback -ContentType 'application/json' -Body (@{ code = 'test-user' } | ConvertTo-Json)
+$TOKEN = $resp.token
 
 # 2. Generar payment token (dev endpoint)
-curl -X POST http://localhost/dev/payment/mock-token \
-  -H "Content-Type: application/json" \
-  -d '{
-    "cardNumber": "4532015112830366",
-    "expiryMonth": 12,
-    "expiryYear": 2026
-  }'
+$payResp = Invoke-RestMethod -Method Post -Uri http://localhost/dev/payment/mock-token -ContentType 'application/json' -Body (@{ cardNumber = '4532015112830366'; expiryMonth = 12; expiryYear = 2026 } | ConvertTo-Json)
+$PAYMENT_TOKEN = $payResp.token
 
-# Guardar el token de pago
-PAYMENT_TOKEN="<token_recibido>"
+# 3. Cargar wallet
+Invoke-RestMethod -Method Post -Uri http://localhost/wallet/load -Headers @{ Authorization = "Bearer $TOKEN" } -ContentType 'application/json' -Body (@{ amount = 100; paymentToken = $PAYMENT_TOKEN } | ConvertTo-Json)
 
-# 3. Cargar wallet (fallará hasta que Core esté listo)
-curl -X POST http://localhost/wallet/load \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{
-    \"amount\": 100,
-    \"paymentToken\": \"$PAYMENT_TOKEN\"
-  }"
+# 4. Ver balance
+Invoke-RestMethod -Uri "http://localhost/wallet/balance/test@example.com" -Headers @{ Authorization = "Bearer $TOKEN" }
 
-# 4. Ver balance (fallará hasta que Core esté listo)
-curl http://localhost/wallet/balance/test@example.com \
-  -H "Authorization: Bearer $TOKEN"
-
-# 5. Realizar apuesta (fallará hasta que Core esté listo)
-curl -X POST http://localhost/bets \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "eventId": "evt_123",
-    "option": "home",
-    "amount": 50
-  }'
+# 5. Realizar apuesta
+Invoke-RestMethod -Method Post -Uri http://localhost/bets -Headers @{ Authorization = "Bearer $TOKEN" } -ContentType 'application/json' -Body (@{ eventId = 'evt_123'; option = 'home'; amount = 50 } | ConvertTo-Json)
 ```
 
 ## 📊 Monitoring
@@ -238,22 +210,22 @@ npm run lint
 
 ## 🐳 Docker Commands
 
-```bash
-# Build sin cache
-docker-compose build --no-cache web-api
+```powershell
+# Build sin cache (archivo local)
+docker-compose -f docker-compose.yml build --no-cache web-api
 
 # Recrear servicio específico
-docker-compose up -d --force-recreate web-api
+docker-compose -f docker-compose.yml up -d --force-recreate web-api
 
 # Ver recursos utilizados
 docker stats
 
 # Limpiar volúmenes (CUIDADO: borra datos)
-docker-compose down -v
+docker-compose -f docker-compose.yml down -v
 
 # Limpiar todo y reiniciar
-docker-compose down -v
-docker-compose up -d
+docker-compose -f docker-compose.yml down -v
+docker-compose -f docker-compose.yml up -d
 ```
 
 ## 📝 Variables de Entorno
