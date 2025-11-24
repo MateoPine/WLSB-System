@@ -1,0 +1,746 @@
+version: '3.8'
+
+# ============================================================
+# WLSB - Unified Docker Compose
+# Sprint Final: Core + Web API + Datastores + Nginx
+# ============================================================
+
+services:
+  # ==========================================================
+  # MySQL - Core Database (Transactional)
+  # ==========================================================
+  mysql:
+    image: mysql:8.0
+    container_name: wlsb-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_password}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-wlsb_core}
+      MYSQL_USER: ${MYSQL_USER:-wlsb_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wlsb_secret}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-root_password}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # MongoDB - Audit Logs (Event Sourcing)
+  # ==========================================================
+  mongodb:
+    image: mongo:4.4
+    container_name: wlsb-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: ${MONGO_DATABASE:-wlsb_audit}
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongo", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # RabbitMQ - Message Broker (Async Communication)
+  # ==========================================================
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    container_name: wlsb-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-wlsb}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}
+    ports:
+      - "5672:5672"    # AMQP protocol
+      - "15672:15672"  # Management UI
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # Redis - Cache + Sessions (Web API)
+  # ==========================================================
+  redis:
+    image: redis:7-alpine
+    container_name: wlsb-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # Core Service - Business Logic + Domain (2 réplicas con PM2)
+  # ==========================================================
+  core:
+    build:
+      context: ./wlsb-core
+      dockerfile: Dockerfile
+    # No container_name para permitir réplicas
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3001
+
+      # MySQL
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: ${MYSQL_USER:-wlsb_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wlsb_secret}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-wlsb_core}
+
+      # MongoDB
+      MONGO_URL: mongodb://mongodb:27017/${MONGO_DATABASE:-wlsb_audit}
+
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+      # JWS Verification - JWKS URLs (Sprint 2 Día 7)
+      WEB_API_JWKS_URL: http://web-api:3000/.well-known/jwks.json
+      LSO_ADAPTER_JWKS_URL: http://lso-adapter:3003/.well-known/jwks.json
+
+      # Payment Provider (Sprint 2 Día 8)
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+
+      # Payment Service
+      PAYMENT_SERVICE_URL: http://payment-service:3005
+
+      # JWT (shared secret with Web API)
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+    # Puerto interno solo (Nginx hace el balanceo)
+    # No exponemos puertos porque tenemos 2 réplicas y Nginx hace el balanceo
+    expose:
+      - "3001"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3001/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    networks:
+      - wlsb-network
+    # Primero migrar, luego iniciar
+    command: sh -c "npm run migrate && npm start"
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+
+  # ==========================================================
+  # Web API - Gateway + Authentication + Cache (2 Réplicas)
+  # Sprint 4 Día 16: Load balancing con Nginx
+  # ==========================================================
+  web-api-1:
+    build:
+      context: ./wlsb-web-api/web-api
+      dockerfile: Dockerfile
+    container_name: wlsb-web-api-1
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 3000
+      
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      
+      # Core API URL (internal network)
+      CORE_API_URL: http://core:3001
+      
+      # JWT Secret (must match Core)
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+      
+      # Google OAuth2 (Day 12 - Sprint 3)
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:3000/auth/external/callback}
+      
+      # Payment Provider
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      
+      # Payment Service
+      PAYMENT_SERVICE_URL: http://payment-service:3005
+      
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      
+    # No exponer puerto (solo Nginx)
+    expose:
+      - "3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      core:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    networks:
+      wlsb-network:
+        aliases:
+          - web-api
+
+  web-api-2:
+    build:
+      context: ./wlsb-web-api/web-api
+      dockerfile: Dockerfile
+    container_name: wlsb-web-api-2
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 3000
+      
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      
+      # Core API URL (internal network)
+      CORE_API_URL: http://core:3001
+      
+      # JWT Secret (must match Core)
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+      
+      # Google OAuth2 (Day 12 - Sprint 3)
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:3000/auth/external/callback}
+      
+      # Payment Provider
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      
+      # Payment Service
+      PAYMENT_SERVICE_URL: http://payment-service:3005
+      
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      
+    # No exponer puerto (solo Nginx)
+    expose:
+      - "3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      core:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    networks:
+      wlsb-network:
+        aliases:
+          - web-api
+
+  # ==========================================================
+  # Payment Service - Mock Payment Gateway (Tokenization + Charge)
+  # ==========================================================
+  payment-service:
+    build:
+      context: ./payment-service
+      dockerfile: Dockerfile
+    container_name: wlsb-payment-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3005
+      
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    ports:
+      - "3005:3005"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3005/payment/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # Notification Service - Slack + RabbitMQ Consumer
+  # ==========================================================
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    container_name: wlsb-notification
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3002
+      
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      RABBITMQ_QUEUE: notifications.queue
+      RABBITMQ_EXCHANGE: events.topic
+      
+      # Slack
+      SLACK_TOKEN: ${SLACK_TOKEN:-}
+      SLACK_CHANNEL: ${SLACK_CHANNEL:-rentabilidad}
+      
+      # Healthcheck
+      HEALTHCHECK_INTERVAL: 30000
+    ports:
+      - "3002:3002"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3002/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # LSO Generator - Sports Fixtures Generator (Gemini AI)
+  # ==========================================================
+  lso-generator:
+    build:
+      context: ./lso-generator
+      dockerfile: Dockerfile
+    container_name: lso-generator
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3004
+      
+      # Google Gemini API
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      
+      # RabbitMQ (para publicar fixtures generados)
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      RABBITMQ_EXCHANGE: lso.generator.output
+      RABBITMQ_QUEUE: lso.generator.output.queue
+      
+      # Scheduler configuration
+      # Cron format: minute hour day-of-month month day-of-week
+      # Default: Every Monday at 02:00 AM (0 2 * * 1)
+      FIXTURE_GENERATION_CRON: ${FIXTURE_GENERATION_CRON:-0 2 * * 1}
+      
+      # Cleanup: Every Monday at 01:00 AM (1 hour before generation)
+      CLEANUP_CRON: ${CLEANUP_CRON:-0 1 * * 1}
+      
+      # Retention policy for old fixtures (days)
+      RETENTION_DAYS: ${RETENTION_DAYS:-14}
+      
+      # Odds updater interval (seconds)
+      ODDS_UPDATE_INTERVAL_SECONDS: ${ODDS_UPDATE_INTERVAL_SECONDS:-60}
+      
+      # Fixtures generation
+      EVENTS_PER_WEEK: ${EVENTS_PER_WEEK:-20}
+      
+      # Output directory
+      OUTPUT_DIR: /app/generated
+    ports:
+      - "3004:3004"
+    volumes:
+      - lso_generator_data:/app/generated
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3004/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # LSO Adapter - JWS Signing + RabbitMQ Publisher
+  # ==========================================================
+  lso-adapter:
+    build:
+      context: ./lso-adapter
+      dockerfile: Dockerfile
+    container_name: lso-adapter
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3003
+      
+      # Redis (Deduplication)
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      RABBITMQ_EXCHANGE: lso.incoming
+      RABBITMQ_QUEUE: lso.incoming.queue
+      
+      # JWS Keys
+      PRIVATE_KEY_PATH: /app/keys/private.key
+      PUBLIC_KEY_PATH: /app/keys/public.key
+      PUBLIC_JWK_PATH: /app/keys/public.jwk
+      
+      # Deduplication TTL (seconds)
+      DEDUP_TTL: 86400
+    ports:
+      - "3003:3003"
+    volumes:
+      - lso_adapter_output:/app/output
+      - lso_adapter_generated:/app/generated
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3003/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # LSO Adapter Worker - Consumes from Generator Queue
+  # ==========================================================
+  lso-adapter-worker:
+    build:
+      context: ./lso-adapter
+      dockerfile: Dockerfile
+    container_name: lso-adapter-worker
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      
+      # Redis (Deduplication)
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+      RABBITMQ_EXCHANGE: lso.incoming
+      RABBITMQ_QUEUE: lso.incoming.queue
+      
+      # Generator Queue (consume from)
+      GENERATOR_EXCHANGE: lso.generator.output
+      GENERATOR_QUEUE: lso.generator.output.queue
+      
+      # JWS Keys
+      PRIVATE_KEY_PATH: /app/keys/private.key
+      PUBLIC_KEY_PATH: /app/keys/public.key
+      PUBLIC_JWK_PATH: /app/keys/public.jwk
+      
+      # Deduplication TTL (seconds)
+      DEDUP_TTL: 86400
+    volumes:
+      - lso_adapter_output:/app/output
+      - lso_adapter_generated:/app/generated
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      lso-generator:
+        condition: service_healthy
+      lso-adapter:
+        condition: service_healthy
+    command: sh -c "npm run worker"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    networks:
+      - wlsb-network
+
+  # ==========================================================
+  # LSO Worker - Consumes from LSO Adapter Queue (2 réplicas × 2 PM2 workers = 4 total)
+  # ==========================================================
+  lso-worker:
+    build:
+      context: ./wlsb-core
+      dockerfile: Dockerfile
+    # No container_name para permitir réplicas
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+
+      # MySQL
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: ${MYSQL_USER:-wlsb_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wlsb_secret}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-wlsb_core}
+
+      # Redis (Anti-replay + Locks)
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+      # RabbitMQ
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-wlsb}:${RABBITMQ_PASSWORD:-wlsb_rabbitmq_password}@rabbitmq:5672
+
+      # LSO Adapter
+      LSO_ADAPTER_URL: http://lso-adapter:3003
+      LSO_QUEUE_NAME: lso.incoming.queue
+
+      # Worker Configuration (Performance Tuned - Sprint 17)
+      PREFETCH_COUNT: 5
+      ANTI_REPLAY_TTL_SECONDS: 1800
+      LOCK_TTL_SECONDS: 5
+      LOCK_MAX_RETRIES: 30
+      OUTBOX_ENABLED: true
+      OUTBOX_INTERVAL_MS: 3000
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      lso-adapter:
+        condition: service_healthy
+    networks:
+      - wlsb-network
+    # Iniciar worker (RabbitMQ distribuye entre réplicas)
+    command: sh -c "npm run migrate && npm run worker"
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+
+  # ==========================================================
+  # Nginx - Reverse Proxy + Load Balancer
+  # Sprint 4 Día 16: Load balancing de Web API réplicas
+  # ==========================================================
+  nginx:
+    image: nginx:alpine
+    container_name: wlsb-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    depends_on:
+      web-api-1:
+        condition: service_healthy
+      web-api-2:
+        condition: service_healthy
+      core:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    networks:
+      - wlsb-network
+
+# ============================================================
+# Volumes
+# ============================================================
+volumes:
+  mysql_data:
+    driver: local
+  mongodb_data:
+    driver: local
+  rabbitmq_data:
+    driver: local
+  redis_data:
+    driver: local
+  lso_generator_data:
+    driver: local
+  lso_adapter_output:
+    driver: local
+  lso_adapter_generated:
+    driver: local
+
+# ============================================================
+# Networks
+# Sprint 4 Day 18: Network Separation for Security
+# ============================================================
+networks:
+  # External network: Nginx <-> Web APIs (publicly accessible)
+  external_network:
+    driver: bridge
+    name: wlsb-external-network
+  
+  # Internal network: Application services <-> Datastores (internal only)
+  internal_network:
+    driver: bridge
+    name: wlsb-internal-network
+  
+  # Legacy: Keep for backward compatibility (will be removed in future)
+  wlsb-network:
+    driver: bridge
+    name: wlsb-network

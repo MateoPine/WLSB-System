@@ -1,0 +1,17 @@
+node_modules
+npm-debug.log
+.env
+.env.test
+.git
+.gitignore
+README.md
+coverage
+*.test.js
+tests
+.vscode
+.DS_Store
+*.log
+docker-compose.yml
+Dockerfile
+.dockerignore
+test-*.ps1
