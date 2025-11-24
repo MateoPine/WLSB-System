@@ -11,8 +11,8 @@ const sequelize = new Sequelize(
     dialect: 'mysql',
     logging: config.nodeEnv === 'test' ? false : console.log,
     pool: {
-      max: 10,
-      min: 0,
+      max: 50,
+      min: 10,
       acquire: 30000,
       idle: 10000
     }

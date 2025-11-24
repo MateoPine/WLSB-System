@@ -44,7 +44,7 @@ app.use((err: Error, req: express.Request, res: express.Response, next: express.
 // Initialize and start server
 async function start() {
   console.log('╔════════════════════════════════════════╗');
-  console.log('║   🚀 LSO Adapter Server                ║');
+  console.log('║    LSO Adapter Server                ║');
   console.log('║   JWS Signing & JWKS Endpoint          ║');
   console.log('╚════════════════════════════════════════╝\n');
 
@@ -60,33 +60,33 @@ async function start() {
 
     // Start server
     app.listen(PORT, () => {
-      console.log(`\n✅ Server listening on port ${PORT}`);
-      console.log(`\n📍 Available endpoints:`);
+      console.log(`\n Server listening on port ${PORT}`);
+      console.log(`\n Available endpoints:`);
       console.log(`   GET  http://localhost:${PORT}/.well-known/jwks.json`);
       console.log(`   GET  http://localhost:${PORT}/health`);
       console.log(`   GET  http://localhost:${PORT}/stats`);
       console.log('');
-      console.log('💡 To process fixtures:');
+      console.log(' To process fixtures:');
       console.log('   npm run process-fixtures');
       console.log('');
     });
 
   } catch (error) {
-    console.error('❌ Error starting server:', error);
+    console.error(' Error starting server:', error);
     process.exit(1);
   }
 }
 
 // Graceful shutdown
 process.on('SIGTERM', async () => {
-  console.log('\n👋 Shutting down server...');
+  console.log('\n Shutting down server...');
   await redisClient.disconnect();
   await rabbitmqClient.disconnect();
   process.exit(0);
 });
 
 process.on('SIGINT', async () => {
-  console.log('\n👋 Shutting down server...');
+  console.log('\n Shutting down server...');
   await redisClient.disconnect();
   await rabbitmqClient.disconnect();
   process.exit(0);

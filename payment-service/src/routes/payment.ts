@@ -39,7 +39,7 @@ router.post('/token', async (req: Request, res: Response) => {
       ...tokenData
     });
   } catch (error: any) {
-    console.error('[PaymentRoute] ❌ Token generation error:', error.message);
+    console.error('[PaymentRoute]  Token generation error:', error.message);
     res.status(400).json({
       success: false,
       error: error.message || 'Failed to generate token'
@@ -74,7 +74,7 @@ router.post('/charge', async (req: Request, res: Response) => {
 
     res.status(200).json(result);
   } catch (error: any) {
-    console.error('[PaymentRoute] ❌ Charge error:', error.message);
+    console.error('[PaymentRoute]  Charge error:', error.message);
     res.status(400).json({
       success: false,
       error: error.message || 'Failed to process charge'

@@ -87,7 +87,7 @@ export class MatchStateService {
         minute: state.minute,
         type: 'goal',
         team,
-        description: `⚽ GOAL by ${team === 'home' ? state.homeTeam : state.awayTeam}!`,
+        description: ` GOAL by ${team === 'home' ? state.homeTeam : state.awayTeam}!`,
         impactLevel: 'high',
       });
 
@@ -104,7 +104,7 @@ export class MatchStateService {
         minute: state.minute,
         type: 'red_card',
         team,
-        description: `🟥 RED CARD for ${team === 'home' ? state.homeTeam : state.awayTeam}`,
+        description: ` RED CARD for ${team === 'home' ? state.homeTeam : state.awayTeam}`,
         impactLevel: 'high',
       });
 
@@ -134,7 +134,7 @@ export class MatchStateService {
         minute: state.minute,
         type: 'yellow_card',
         team,
-        description: `🟨 Yellow card`,
+        description: ` Yellow card`,
         impactLevel: 'low',
       });
     }

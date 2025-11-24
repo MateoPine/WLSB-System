@@ -1,8 +1,5 @@
 {
   "kty": "RSA",
-  "n": "v7D0rtGoJe1gYrc_hZhf4wfOxwndVABTgCCCxHqY--dhj2bogU3B6ZJwOmEKdWBW6USgbes6Xpph251FVAoA5r3qL48TCt0bbutxm_rWHd7YmDkE4NNcfUCeOpxeYkYH5zrn6ZSxs60kfZfwhiRylSXydCunrZvqzS-BCYBsKvMLYU1Hu7tB7blGdVG7-pN_TVumRUwJKe21CRvkHPJJC8DCfv-QtGmWxTxFiWTPV6b7Wb1mLbGLWfTgQv-aYiV5YRPo5FNkzEqWZeFULMpHkxA_slnZ_cL45d8_2ofrQl4a6HUaC2uxFbwTHeQFH7mc7lXGgzNGO3V9Te-2JlMYhw",
-  "e": "AQAB",
-  "alg": "RS256",
-  "use": "sig",
-  "kid": "web-api-key-001"
+  "n": "vhkXvsD15q2ftCEQOLZEHoaO8KNqb79Y77azWT0Q0bb2R_S0I7DUPp04BjNY9t8bq2tlF5YbDnPfYs8jygeisatQ_cdHPaegNLtWFuvDHYrk35zhg3HXBagQMED9C3yUSy5MopIjrUlnyLrSqT0oURuEyH89AWBOnPevMruAt3UPE4qn0iWHAydaluUSRQBDgsaDQjVAMhrOzCN-XseWT88S0DworgMdsYZOkg6hi3qL6HDYahO0ypq1E8q3j1X8UzqN4A979dLzDo697g4PN7lGY912FG4gc05JdYK2PmDZTcuCLL9e0xZeEnjWcPc6AAkWH48-yFlzGgw0UbURxw",
+  "e": "AQAB"
 }

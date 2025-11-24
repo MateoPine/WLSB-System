@@ -33,7 +33,7 @@ class JWSService {
    */
   async initialize(): Promise<void> {
     if (this.initialized) {
-      console.log('⚠️  JWS Service ya está inicializado');
+      console.log('  JWS Service ya está inicializado');
       return;
     }
 
@@ -62,11 +62,11 @@ class JWSService {
 
       this.initialized = true;
 
-      console.log('✅ JWS Service inicializado correctamente');
+      console.log(' JWS Service inicializado correctamente');
       console.log(`   Kid: ${this.keyId}`);
       console.log(`   Algoritmo: RS256`);
     } catch (error) {
-      console.error('❌ Error inicializando JWS Service:', error);
+      console.error(' Error inicializando JWS Service:', error);
       throw error;
     }
   }
@@ -141,7 +141,7 @@ class JWSService {
 
       return decoded;
     } catch (error) {
-      console.error('❌ Error verificando JWS:', error);
+      console.error(' Error verificando JWS:', error);
       throw error;
     }
   }

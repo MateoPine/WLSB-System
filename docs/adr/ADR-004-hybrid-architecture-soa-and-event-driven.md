@@ -1,350 +1,38 @@
-# ADR-004: Arquitectura Híbrida SOA + Event-Driven
+# ADR 4: Arquitectura Híbrida SOA + Event-Driven
 
-## Estado
-**Aceptado** - 2025-11-07
+El sistema WLSB necesita manejar dos tipos de interacciones fundamentalmente diferentes. Las interacciones síncronas user-facing (login, apuestas, consulta de balance) requieren latencia crítica <500ms, cliente espera respuesta, request/response claro y transacciones ACID. Las interacciones asíncronas de background e integraciones (eventos LSO en batch, auditoría en MongoDB, notificaciones a Slack, reportes semanales) toleran latencia >1s, cliente no espera respuesta, son fire-and-forget con consistencia eventual, y necesitan alta resiliencia con retry.
 
-## Contexto
-
-El sistema WLSB necesita manejar dos tipos de interacciones fundamentalmente diferentes:
-
-### 1. Interacciones Síncronas (User-Facing)
-- Usuario hace login → respuesta inmediata con JWT
-- Usuario apuesta → confirmación inmediata
-- Usuario consulta balance → respuesta instantánea
-
-**Características**:
-- Latencia crítica: <500ms
-- Cliente espera respuesta
-- Request/Response claro
-- Transacciones ACID
-
-### 2. Interacciones Asíncronas (Background/Integrations)
-- Eventos LSO llegan del generator → procesamiento batch
-- Apuesta creada → auditoría en MongoDB
-- Wallet cargado → notificación a Slack
-- Reportes de rentabilidad semanales
-
-**Características**:
-- Latencia tolerante: >1s aceptable
-- Cliente no espera respuesta
-- Fire-and-forget o eventual consistency
-- Alta resiliencia (retry, DLQ)
-
-### Problema
-
-Forzar todo a un solo paradigma arquitectónico crea problemas:
-
-**Si usamos solo SOA (HTTP):**
-- ❌ Notificaciones Slack bloquean transacciones críticas
-- ❌ Si MongoDB está caído, apuestas fallan (tight coupling)
-- ❌ Procesamiento LSO batch causa timeouts
-- ❌ Sin retry automático en integraciones
-
-**Si usamos solo Event-Driven:**
-- ❌ Usuario debe esperar eventos asincrónicos para login
-- ❌ Consulta de balance requiere reconstruir estado desde eventos
-- ❌ Complejidad innecesaria en flows read-only
-- ❌ Debugging más difícil (flujo distribuido)
+Forzar todo a un solo paradigma crea problemas. Si usamos solo SOA HTTP: notificaciones Slack bloquean transacciones críticas, MongoDB caído hace que apuestas fallen, procesamiento LSO batch causa timeouts, y no hay retry automático. Si usamos solo Event-Driven: usuario espera eventos asincrónicos para login, consulta de balance requiere reconstruir estado desde eventos, hay complejidad innecesaria en flows read-only, y debugging es difícil por flujo distribuido.
 
 ## Decisión
 
-**Implementar arquitectura híbrida que usa SOA (HTTP) para interacciones síncronas y Event-Driven (RabbitMQ) para asíncronas**
+Nosotros implementaremos arquitectura híbrida que usa SOA (HTTP) para interacciones síncronas y Event-Driven (RabbitMQ) para asíncronas. Usaremos HTTP cuando el cliente espera respuesta inmediata, la latencia <500ms es requerida, el request/response es simple, y las operaciones son idempotentes y rápidas (login, GET /events, GET /wallets/:id/balance, POST /bets). Usaremos RabbitMQ cuando el procesamiento puede ser batch o intensivo, la latencia >1s es aceptable, se requiere retry automático, hay alto volumen de mensajes, o integraciones externas (auditoría en MongoDB, notificaciones Slack, procesamiento LSO, reportes semanales).
 
-### Criterios de Decisión
+## Justificación
 
-```
-┌──────────────────────────────────────────────────────────┐
-│  ¿Cuándo usar HTTP (SOA)?                                │
-├──────────────────────────────────────────────────────────┤
-│  ✅ Cliente espera respuesta inmediata                   │
-│  ✅ Latencia <500ms requerida                            │
-│  ✅ Request/Response simple                              │
-│  ✅ Operaciones idempotentes y rápidas                   │
-│                                                           │
-│  Ejemplos:                                                │
-│    • Login / Autenticación                               │
-│    • Consultar eventos disponibles (GET /events)         │
-│    • Consultar balance (GET /wallets/:id/balance)        │
-│    • Crear apuesta (POST /bets) - respuesta síncrona     │
-└──────────────────────────────────────────────────────────┘
+Rechazamos SOA puro (solo HTTP) porque genera acoplamiento temporal (MongoDB caído bloquea Core), cadena de llamadas HTTP acumula latencia, HTTP requiere retry manual en cada capa, fallo en Slack bloquea todo el pipeline, y no se puede paralelizar consumidores fácilmente.
 
-┌──────────────────────────────────────────────────────────┐
-│  ¿Cuándo usar RabbitMQ (Event-Driven)?                   │
-├──────────────────────────────────────────────────────────┤
-│  ✅ Procesamiento batch o intensivo                      │
-│  ✅ Latencia >1s aceptable                               │
-│  ✅ Requiere retry automático                            │
-│  ✅ Alto volumen de mensajes                             │
-│  ✅ Integraciones externas                               │
-│                                                           │
-│  Ejemplos:                                                │
-│    • Auditoría en MongoDB (después de apuesta)          │
-│    • Notificaciones Slack                                │
-│    • Procesamiento LSO (generator → adapter → core)     │
-│    • Reportes semanales de rentabilidad                  │
-└──────────────────────────────────────────────────────────┘
-```
+Rechazamos Event-Driven puro (todo RabbitMQ) porque genera latencia inaceptable donde usuario espera mientras evento se procesa, complejidad innecesaria para GET /events que no necesita mensajería, llamadas síncronos se vuelven asincrónicos sin razón dificultando debugging.
 
-### Arquitectura Implementada
+Rechazamos Microservicios puros (1 servicio por dominio) porque genera complejidad extrema con >10 servicios independientes para desarrollarlo en 1 mes con un equipo de 3 desarroladores.
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     NGINX (Puerto 80)                       │
-│                  Reverse Proxy / Load Balancer             │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-        ┌──────────────┴──────────────┐
-        │                             │
-   HTTP │                        HTTP │
-        ▼                             ▼
-┌───────────────┐              ┌──────────────┐
-│   Web API     │─────HTTP────▶│     Core     │
-│  (Puerto 3000)│              │ (Puerto 3001)│
-│               │              │              │
-│ • Auth (JWT)  │              │ • Domain     │
-│ • Rate Limit  │              │ • MySQL      │
-│ • Cache       │              │ • Outbox     │
-└───────┬───────┘              └──────┬───────┘
-        │                             │
-        │ Redis                       │ Outbox Pattern
-        ▼                             ▼
-   ┌─────────┐              ┌──────────────────┐
-   │  Redis  │              │  MySQL + MongoDB │
-   └─────────┘              └──────────────────┘
-                                     │
-                          Publishes  │  Events
-                                     ▼
-                            ┌─────────────────┐
-                            │    RabbitMQ     │
-                            │ (Message Broker)│
-                            └────────┬────────┘
-                                     │
-              ┌──────────────────────┼────────────────────┐
-              │                      │                    │
-         Consumes               Consumes            Consumes
-              ▼                      ▼                    ▼
-    ┌──────────────────┐  ┌──────────────────┐  ┌───────────────┐
-    │  Audit Worker    │  │ Notification     │  │  LSO Worker   │
-    │  (Background)    │  │ Service          │  │ (Background)  │
-    │                  │  │ (Port 3002)      │  │               │
-    │ → MongoDB        │  │ → Slack API      │  │ → MySQL       │
-    └──────────────────┘  └──────────────────┘  └───────────────┘
-```
+La arquitectura híbrida usa cada patrón donde aporta más valor: latencia baja con HTTP, resiliencia en background con RabbitMQ.
 
-### Flows Implementados
+## Estado
 
-#### Flow 1: User-Facing (SOA HTTP)
-
-```
-Cliente → Nginx → Web API → Core → MySQL
-  ↓                                   ↓
-JWT                              ACID Transaction
-  ↓                                   ↓
-200 OK                           Response <500ms
-```
-
-**Ejemplos**:
-- `POST /auth/login` → JWT inmediato
-- `GET /events` → Lista de eventos desde MySQL
-- `POST /bets` → Apuesta creada, respuesta inmediata
-
-#### Flow 2: Background Processing (Event-Driven)
-
-```
-Core → Outbox (MySQL)
-        ↓ (Worker polling)
-      RabbitMQ
-        ↓
-   ┌────┴─────┬──────────┐
-   ▼          ▼          ▼
-Audit    Notification  LSO
-Worker      Service    Worker
-   ↓          ↓          ↓
-MongoDB    Slack      MySQL
-```
-
-**Ejemplos**:
-- Bet creado → Evento en outbox → RabbitMQ → MongoDB audit log
-- Wallet cargado → RabbitMQ → Notification Service → Slack
-- LSO fixtures → RabbitMQ → LSO Worker → MySQL
-
-#### Flow 3: LSO Pipeline (Hybrid)
-
-```
-LSO Generator (HTTP API)
-        ↓ publishes
-      RabbitMQ (lso.generator.output.queue)
-        ↓ consumes
-LSO Adapter Worker
-        ↓ signs (JWS) + publishes
-      RabbitMQ (lso.incoming.queue)
-        ↓ consumes
-LSO Worker (wlsb-core)
-        ↓ verifies + persists
-      MySQL (events, odds)
-```
-
-**Justificación**: Ver ADR-001 (Workers Asíncronos para LSO)
-
-## Alternativas Consideradas
-
-### Alternativa 1: SOA Puro (Solo HTTP)
-
-```
-Todo servicio expone HTTP API
-Web API → Core → Audit Service → Notification Service → ...
-```
-
-**Rechazada por**:
-- ❌ **Acoplamiento temporal**: Si Audit Service está caído, Core no puede procesar bets
-- ❌ **Timeouts**: Cadena de HTTP calls acumula latencia (500ms + 200ms + 300ms = 1s)
-- ❌ **Sin retry**: HTTP require retry manual en cada capa
-- ❌ **Cascading failures**: Fallo en Slack bloquea todo el pipeline
-- ❌ **No escalable**: No puedes paralelizar consumidores fácilmente
-
-### Alternativa 2: Event-Driven Puro (Todo RabbitMQ)
-
-```
-Todo evento → RabbitMQ
-Login → Event → Consumer → Response Event → Web API → Cliente
-```
-
-**Rechazada por**:
-- ❌ **Latencia inaceptable**: Usuario espera mientras evento se procesa (>1s)
-- ❌ **Complejidad innecesaria**: GET /events no necesita mensajería
-- ❌ **Debugging difícil**: Flows síncronos se vuelven asincrónicos sin razón
-- ❌ **Sobreingeniería**: Read-only queries no requieren event sourcing
-- ❌ **Costo operacional**: RabbitMQ es SPOF para todo
-
-### Alternativa 3: Microservicios Puros (1 servicio por dominio)
-
-```
-User Service, Bet Service, Wallet Service, Event Service, Odds Service...
-Cada uno con su BD, API Gateway, Service Mesh
-```
-
-**Rechazada por**:
-- ❌ **Complejidad extrema**: >10 servicios independientes para 5 entidades
-- ❌ **Overhead de red**: Transacciones requieren orquestación distribuida
-- ❌ **Eventual consistency everywhere**: Sagas complejas para transacciones simples
-- ❌ **Team size**: Microservicios requieren equipos dedicados por servicio
-- ❌ **Operacional**: Deployment, monitoring, debugging multiplicado por N
+Aceptado
 
 ## Consecuencias
 
-### Positivas ✅
+**Positivas:**
+- Lo mejor de dos mundos: Latencia baja (HTTP <500ms) y resiliencia en background (RabbitMQ retry)
+- Simplicidad donde importa: GET /events no necesita reconstruir estado desde eventos, login no requiere event sourcing
+- Resiliencia en integraciones: Slack caído no bloquea apuestas, MongoDB caido no impide transacciones en MySQL
+- Escalabilidad selectiva: HTTP services escalan horizontalmente con Nginx, workers escalan con múltiples consumers de RabbitMQ
+- Debugging razonable: llamadas HTTP tienen logs lineales fáciles de seguir
 
-1. **Best of both worlds**:
-   - Latencia baja para user-facing (HTTP <500ms)
-   - Resiliencia en background (RabbitMQ retry)
-
-2. **Simplicidad donde importa**:
-   - GET /events no necesita reconstruir estado desde eventos
-   - Login no requiere event sourcing
-
-3. **Resiliencia en integraciones**:
-   - Slack caído no bloquea apuestas
-   - MongoDB down no impide transacciones en MySQL
-
-4. **Escalabilidad selectiva**:
-   - HTTP services: scale horizontalmente con Nginx
-   - Workers: scale con múltiples consumers de RabbitMQ
-
-5. **Debugging razonable**:
-   - HTTP flows: logs lineales fáciles de seguir
-   - Async flows: correlationIds en eventos
-
-### Negativas ❌
-
-1. **Dos paradigmas que aprender**:
-   - Equipo debe entender HTTP REST + Event-Driven
-   - Documentación debe clarificar cuándo usar cada uno
-
-2. **Complejidad arquitectónica**:
-   - No es "pure SOA" ni "pure Event-Driven"
-   - Requiere justificación clara de cada decisión
-
-3. **Consistencia eventual parcial**:
-   - MySQL puede estar ahead de MongoDB (auditoría)
-   - Notificaciones Slack tienen delay
-
-4. **Dos sistemas de comunicación que monitorear**:
-   - HTTP endpoints + RabbitMQ queues
-   - Alertas en ambos lados
-
-### Mitigaciones
-
-- **Documentación**: ADRs clarifican cuándo usar cada paradigma
-- **Criterios claros**: Tabla de decisión en este documento
-- **Correlation IDs**: `requestId` en HTTP flows, `jti` en eventos
-- **Monitoreo unificado**: Healthchecks en docker-compose
-
-## Justificación por Componente
-
-| Componente | Patrón | Razón |
-|------------|--------|-------|
-| **Web API ↔ Core** | HTTP Sync | User espera respuesta inmediata |
-| **Core → Outbox → RabbitMQ** | Event-Driven | Desacoplar auditoría de transacciones |
-| **RabbitMQ → Audit Worker** | Event-Driven | MongoDB down no bloquea Core |
-| **RabbitMQ → Notification** | Event-Driven | Slack down no bloquea Core |
-| **LSO Generator → Worker** | Event-Driven | Procesamiento batch, retry automático |
-| **Nginx → Services** | HTTP Sync | Load balancing, single entry point |
-
-## Trade-offs Aceptados
-
-| Característica | SOA Puro | Event-Driven Puro | **Híbrido (Elegido)** |
-|----------------|----------|-------------------|-----------------------|
-| Latencia user-facing | ✅ <100ms | ❌ >1s | ✅ <500ms |
-| Resiliencia background | ❌ No retry | ✅ Automático | ✅ Automático |
-| Complejidad | ✅ Simple | ❌ Alta | ⚠️ Media |
-| Debugging | ✅ Fácil | ❌ Difícil | ⚠️ Requiere correlationIds |
-| Escalabilidad | ⚠️ Limitada | ✅ Excelente | ✅ Selectiva |
-| Consistencia | ✅ Fuerte | ❌ Eventual | ⚠️ Híbrida |
-
-## Reglas de Oro
-
-### ✅ Usa HTTP (SOA) cuando:
-1. Cliente espera respuesta inmediata
-2. Latencia es crítica (<500ms)
-3. Operación es read-only o idempotente
-4. No requiere integración externa
-
-### ✅ Usa RabbitMQ (Event-Driven) cuando:
-1. Procesamiento puede ser asíncrono
-2. Requiere retry automático
-3. Alto volumen de mensajes
-4. Integración externa (Slack, AI, etc.)
-5. Auditoría o logging
-
-### ❌ NO uses RabbitMQ para:
-- Login / autenticación
-- Consultas simples (GET /events)
-- Operaciones que requieren respuesta inmediata
-
-### ❌ NO uses HTTP para:
-- Procesamiento batch (>10s)
-- Integraciones externas no críticas
-- Auditoría
-
-## Referencias
-
-- [SOA vs Microservices vs Event-Driven](https://www.ibm.com/cloud/blog/soa-vs-microservices)
-- [When to Use Event-Driven Architecture](https://aws.amazon.com/event-driven-architecture/)
-- [Hybrid Architecture Patterns](https://martinfowler.com/articles/201701-event-driven.html)
-- ADRs relacionados:
-  - ADR-001: Workers Asíncronos para LSO
-  - ADR-003: Outbox Pattern
-  - ADR-005: Separación Web API vs Core
-
-## Notas
-
-- Esta decisión es fundamental y afecta toda la arquitectura
-- Los criterios de decisión son **normativos**: futuros features deben seguirlos
-- La arquitectura híbrida NO es "indecisión" - es **pragmatismo**
-- Cada patrón se usa donde aporta más valor
-
----
-
-**Última actualización**: 2025-11-07
-**Autor**: Equipo WLSB
-**Estado**: Aceptado
+**Negativas:**
+- Dos paradigmas que aprender: Equipo debe entender HTTP REST + Event-Driven.
+- Complejidad arquitectónica: No es una arquitectura que el equipo este acostumbrado
+- Consistencia eventual parcial: Los dato en MySQL pueden estar adelantados a MongoDB (auditoría); ademas notificaciones Slack tienen delay
+- Dos sistemas de comunicación que monitorear: HTTP endpoints + RabbitMQ queues; alertas en ambos lados. Mitigado con monitoreo unificado via healthchecks en docker-compose

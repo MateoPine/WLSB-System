@@ -22,12 +22,12 @@ export class StripePaymentAdapter implements PaymentPort {
       typescript: true,
     });
     
-    console.log('[StripeAdapter] ✅ Initialized with API version 2023-10-16');
+    console.log('[StripeAdapter]  Initialized with API version 2023-10-16');
   }
   
   async charge(userId: string, amount: number, token: string): Promise<PaymentResult> {
     try {
-      console.log(`[StripeAdapter] 💳 Processing charge for user ${userId}: $${amount}`);
+      console.log(`[StripeAdapter]  Processing charge for user ${userId}: $${amount}`);
       
       // Validar token format
       if (!token || !token.startsWith('tok_') && !token.startsWith('pm_')) {
@@ -47,7 +47,7 @@ export class StripePaymentAdapter implements PaymentPort {
         }
       });
       
-      console.log(`[StripeAdapter] ✅ Charge created: ${charge.id}, status: ${charge.status}`);
+      console.log(`[StripeAdapter]  Charge created: ${charge.id}, status: ${charge.status}`);
       
       // Verificar status del cargo
       if (charge.status === 'succeeded') {
@@ -68,7 +68,7 @@ export class StripePaymentAdapter implements PaymentPort {
       }
       
     } catch (error: any) {
-      console.error('[StripeAdapter] ❌ Charge failed:', error.message);
+      console.error('[StripeAdapter]  Charge failed:', error.message);
       
       // Mapear errores de Stripe a mensajes comprensibles
       if (error.type === 'StripeCardError') {

@@ -243,12 +243,12 @@ export class OddsCalculatorService {
     oddsImpact: 'high' | 'medium' | 'low';
   } {
     const impacts = {
-      goal: { description: '⚽ Goal scored', oddsImpact: 'high' as const },
-      red_card: { description: '🟥 Red card', oddsImpact: 'high' as const },
-      penalty: { description: '🎯 Penalty awarded', oddsImpact: 'medium' as const },
-      yellow_card: { description: '🟨 Yellow card', oddsImpact: 'low' as const },
-      substitution: { description: '↔️ Substitution', oddsImpact: 'low' as const },
-      injury: { description: '🚑 Injury', oddsImpact: 'medium' as const },
+      goal: { description: ' Goal scored', oddsImpact: 'high' as const },
+      red_card: { description: ' Red card', oddsImpact: 'high' as const },
+      penalty: { description: ' Penalty awarded', oddsImpact: 'medium' as const },
+      yellow_card: { description: ' Yellow card', oddsImpact: 'low' as const },
+      substitution: { description: '↔ Substitution', oddsImpact: 'low' as const },
+      injury: { description: ' Injury', oddsImpact: 'medium' as const },
     };
 
     return impacts[event.type] || { description: 'Event', oddsImpact: 'low' };

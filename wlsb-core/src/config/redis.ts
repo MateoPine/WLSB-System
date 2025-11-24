@@ -13,15 +13,15 @@ const redis = new Redis({
 });
 
 redis.on('connect', () => {
-  console.log('[Redis] ✅ Connected successfully');
+  console.log('[Redis]  Connected successfully');
 });
 
 redis.on('error', (err) => {
-  console.error('[Redis] ❌ Connection error:', err);
+  console.error('[Redis]  Connection error:', err);
 });
 
 redis.on('reconnecting', () => {
-  console.log('[Redis] 🔄 Reconnecting...');
+  console.log('[Redis]  Reconnecting...');
 });
 
 export default redis;

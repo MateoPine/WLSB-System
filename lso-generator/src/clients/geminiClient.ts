@@ -14,7 +14,7 @@ export class GeminiClient {
    * Generates weekly fixtures using Gemini
    */
   async generateWeeklyFixtures(eventsCount: number = 20): Promise<WeeklyFixtures> {
-    console.log(`🤖 Calling Gemini to generate ${eventsCount} football matches...`);
+    console.log(` Calling Gemini to generate ${eventsCount} football matches...`);
     
     const now = new Date();
     const weekStart = new Date(now);
@@ -53,7 +53,7 @@ Requirements:
       throw new Error('Empty response from Gemini');
     }
 
-    console.log('📝 Data received from Gemini');
+    console.log(' Data received from Gemini');
 
     const lines = responseText.trim().split('\n').filter(l => l.includes('|'));
     const result = this.buildFixturesFromLines(lines, eventsCount, weekStart);

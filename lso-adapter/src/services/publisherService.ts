@@ -11,7 +11,7 @@ export class PublisherService {
    * Each event is signed individually with its own JTI
    */
   async publishEvents(events: InternalEvent[]): Promise<number> {
-    console.log(`\n📤 Publishing ${events.length} events...`);
+    console.log(`\n Publishing ${events.length} events...`);
     let published = 0;
 
     for (const event of events) {
@@ -43,13 +43,13 @@ export class PublisherService {
 
       if (success) {
         published++;
-        console.log(`   ✅ Event published: ${event.id} (${event.homeTeam} vs ${event.awayTeam})`);
+        console.log(` Event published: ${event.id} (${event.homeTeam} vs ${event.awayTeam})`);
       } else {
-        console.error(`   ❌ Error publishing event: ${event.id}`);
+        console.error(` Error publishing event: ${event.id}`);
       }
     }
 
-    console.log(`📊 Events published: ${published}/${events.length}`);
+    console.log(` Events published: ${published}/${events.length}`);
     return published;
   }
 
@@ -58,7 +58,7 @@ export class PublisherService {
    * Each odd is signed individually with its own JTI
    */
   async publishOdds(odds: InternalOdds[]): Promise<number> {
-    console.log(`\n📤 Publishing ${odds.length} odds...`);
+    console.log(`\n Publishing ${odds.length} odds...`);
     let published = 0;
 
     for (const odd of odds) {
@@ -91,14 +91,14 @@ export class PublisherService {
       if (success) {
         published++;
         if (published % 10 === 0 || published === odds.length) {
-          console.log(`   📊 Odds published: ${published}/${odds.length}`);
+          console.log(`Odds published: ${published}/${odds.length}`);
         }
       } else {
-        console.error(`   ❌ Error publishing odd: ${odd.id}`);
+        console.error(` Error publishing odd: ${odd.id}`);
       }
     }
 
-    console.log(`✅ Total odds published: ${published}/${odds.length}`);
+    console.log(` Total odds published: ${published}/${odds.length}`);
     return published;
   }
 

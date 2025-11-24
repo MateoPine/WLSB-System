@@ -49,7 +49,7 @@ async function updateOddsOnce() {
       process.exit(0);
     }
 
-    console.log(`🔴 ${liveEvents.length} live match(es)`);
+    console.log(` ${liveEvents.length} live match(es)`);
 
     const allOddsUpdates: Odds[] = [];
 
@@ -78,7 +78,7 @@ async function updateOddsOnce() {
 
       await rabbitmqClient.connect();
       await rabbitmqClient.publishOddsUpdate(output);
-      console.log(`✅ Published ${allOddsUpdates.length} odds update(s)`);
+      console.log(` Published ${allOddsUpdates.length} odds update(s)`);
       
       await rabbitmqClient.disconnect();
     }

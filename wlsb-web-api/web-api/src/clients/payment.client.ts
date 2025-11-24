@@ -69,7 +69,7 @@ class PaymentClient {
         throw new Error(response.data.error || 'Failed to generate token');
       }
       
-      console.log(`[PaymentClient] ✅ Token generated: ${response.data.token?.substring(0, 20)}...`);
+      console.log(`[PaymentClient]  Token generated: ${response.data.token?.substring(0, 20)}...`);
       
       return {
         token: response.data.token,
@@ -79,7 +79,7 @@ class PaymentClient {
         createdAt: new Date().toISOString()
       };
     } catch (error: any) {
-      console.error('[PaymentClient] ❌ Token generation error:', error.message);
+      console.error('[PaymentClient]  Token generation error:', error.message);
       
       if (error.response?.data?.error) {
         throw new Error(error.response.data.error);
@@ -106,11 +106,11 @@ class PaymentClient {
         throw new Error(response.data.error || 'Payment failed');
       }
       
-      console.log(`[PaymentClient] ✅ Charge successful: ${response.data.transactionId}`);
+      console.log(`[PaymentClient]  Charge successful: ${response.data.transactionId}`);
       
       return response.data;
     } catch (error: any) {
-      console.error('[PaymentClient] ❌ Charge error:', error.message);
+      console.error('[PaymentClient]  Charge error:', error.message);
       
       if (error.response?.data?.error) {
         throw new Error(error.response.data.error);

@@ -15,6 +15,7 @@ import betsRouter from './routes/bets';
 import walletRouter from './routes/wallet';
 import devRouter from './routes/dev';
 import jwksRouter from './routes/jwks';
+import fiscalRouter from './routes/fiscal';
 import jwsService from './services/jws.service';
 import sseService from './services/sse.service';
 import rabbitmqService from './services/rabbitmq.service';
@@ -78,6 +79,7 @@ app.use(betsRouter);    // Rutas de apuestas (/bets)
 app.use(walletRouter);  // Rutas de wallet (/wallet/*)
 app.use(devRouter);     // Rutas de desarrollo (/dev/*) - Solo en dev/test
 app.use(jwksRouter);    // JWKS endpoint (/.well-known/jwks.json) - Sprint 2 Día 6
+app.use('/fiscal', fiscalRouter);  // Rutas fiscales (/fiscal/*)
 
 // Ruta raíz
 app.get('/', (_req, res) => {

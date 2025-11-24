@@ -8,7 +8,7 @@ import { spawn } from 'child_process';
  * Both processes run in parallel
  */
 console.log('╔════════════════════════════════════════╗');
-console.log('║   🚀 LSO Generator - Full Stack       ║');
+console.log('║       LSO Generator - Full Stack       ║');
 console.log('╚════════════════════════════════════════╝\n');
 
 // Start HTTP Server
@@ -19,18 +19,18 @@ const httpServer = spawn('node', ['dist/index.js'], {
 });
 
 httpServer.on('error', (error) => {
-  console.error('❌ HTTP Server error:', error);
+  console.error(' HTTP Server error:', error);
   process.exit(1);
 });
 
 httpServer.on('exit', (code) => {
-  console.log(`⚠️  HTTP Server exited with code ${code}`);
+  console.log(`  HTTP Server exited with code ${code}`);
   process.exit(code || 1);
 });
 
 // Start Scheduler
 setTimeout(() => {
-  console.log('\n🤖 Starting Scheduler...\n');
+  console.log('\n Starting Scheduler...\n');
   
   const scheduler = spawn('node', ['dist/scripts/scheduler.js'], {
     stdio: 'inherit',
@@ -38,13 +38,13 @@ setTimeout(() => {
   });
 
   scheduler.on('error', (error) => {
-    console.error('❌ Scheduler error:', error);
+    console.error(' Scheduler error:', error);
     httpServer.kill();
     process.exit(1);
   });
 
   scheduler.on('exit', (code) => {
-    console.log(`⚠️  Scheduler exited with code ${code}`);
+    console.log(`  Scheduler exited with code ${code}`);
     httpServer.kill();
     process.exit(code || 1);
   });
@@ -52,13 +52,13 @@ setTimeout(() => {
 
 // Handle shutdown gracefully
 process.on('SIGINT', () => {
-  console.log('\n\n⏹️  Shutting down all services...');
+  console.log('\n\n  Shutting down all services...');
   httpServer.kill();
   process.exit(0);
 });
 
 process.on('SIGTERM', () => {
-  console.log('\n\n⏹️  Shutting down all services...');
+  console.log('\n\n  Shutting down all services...');
   httpServer.kill();
   process.exit(0);
 });

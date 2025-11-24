@@ -220,7 +220,7 @@ services:
     container_name: wlsb-web-api-1
     restart: unless-stopped
     environment:
-      NODE_ENV: ${NODE_ENV:-production}
+      NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
       
       # Redis
@@ -275,7 +275,9 @@ services:
           cpus: '0.5'
           memory: 256M
     networks:
-      - wlsb-network
+      wlsb-network:
+        aliases:
+          - web-api
 
   web-api-2:
     build:
@@ -284,7 +286,7 @@ services:
     container_name: wlsb-web-api-2
     restart: unless-stopped
     environment:
-      NODE_ENV: ${NODE_ENV:-production}
+      NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
       
       # Redis
@@ -339,7 +341,9 @@ services:
           cpus: '0.5'
           memory: 256M
     networks:
-      - wlsb-network
+      wlsb-network:
+        aliases:
+          - web-api
 
   # ==========================================================
   # Payment Service - Mock Payment Gateway (Tokenization + Charge)

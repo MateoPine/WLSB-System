@@ -36,7 +36,7 @@ class SSEService {
         // SSE comment format para heartbeat
         response.write(': heartbeat\n\n');
       } catch (error) {
-        console.error(`[SSEService] ❌ Heartbeat failed for client ${clientId}:`, error);
+        console.error(`[SSEService]  Heartbeat failed for client ${clientId}:`, error);
         this.removeClient(clientId);
       }
     }, this.HEARTBEAT_INTERVAL);
@@ -112,7 +112,7 @@ class SSEService {
         client.response.write(message);
         successCount++;
       } catch (error) {
-        console.error(`[SSEService] ❌ Failed to send to client ${clientId}:`, error);
+        console.error(`[SSEService]  Failed to send to client ${clientId}:`, error);
         failureCount++;
         // Remover cliente con error
         this.removeClient(clientId);
@@ -143,7 +143,7 @@ class SSEService {
           client.response.write(message);
           sentCount++;
         } catch (error) {
-          console.error(`[SSEService] ❌ Failed to send to user ${userId}:`, error);
+          console.error(`[SSEService]  Failed to send to user ${userId}:`, error);
           this.removeClient(clientId);
         }
       }
@@ -172,7 +172,7 @@ class SSEService {
           client.response.write(message);
           sentCount++;
         } catch (error) {
-          console.error(`[SSEService] ❌ Failed to send to role ${role}:`, error);
+          console.error(`[SSEService]  Failed to send to role ${role}:`, error);
           this.removeClient(clientId);
         }
       }
@@ -243,13 +243,13 @@ class SSEService {
    * Desconectar todos los clientes (para shutdown)
    */
   disconnectAll(): void {
-    console.log(`[SSEService] 📴 Disconnecting all clients (${this.clients.size})`);
+    console.log(`[SSEService]  Disconnecting all clients (${this.clients.size})`);
     
     this.clients.forEach((_client, clientId) => {
       this.removeClient(clientId);
     });
 
-    console.log('[SSEService] ✅ All clients disconnected');
+    console.log('[SSEService]  All clients disconnected');
   }
 }
 

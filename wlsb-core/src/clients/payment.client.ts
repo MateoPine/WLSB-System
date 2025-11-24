@@ -41,7 +41,7 @@ class PaymentClient {
     brand: string;
   }> {
     try {
-      console.log(`[PaymentClient] 💳 Requesting charge for user ${userId}: $${amount}`);
+      console.log(`[PaymentClient]  Requesting charge for user ${userId}: $${amount}`);
       
       const response = await this.client.post<ChargeResponse>('/payment/charge', {
         userId,
@@ -53,7 +53,7 @@ class PaymentClient {
         throw new Error(response.data.error || 'Payment failed');
       }
       
-      console.log(`[PaymentClient] ✅ Charge successful: ${response.data.transactionId}`);
+      console.log(`[PaymentClient]  Charge successful: ${response.data.transactionId}`);
       
       return {
         success: true,
@@ -62,7 +62,7 @@ class PaymentClient {
         brand: response.data.brand || 'Unknown'
       };
     } catch (error: any) {
-      console.error('[PaymentClient] ❌ Charge error:', error.message);
+      console.error('[PaymentClient]  Charge error:', error.message);
       
       if (error.response?.data?.error) {
         throw new Error(error.response.data.error);

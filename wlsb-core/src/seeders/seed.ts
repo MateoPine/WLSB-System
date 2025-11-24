@@ -20,13 +20,13 @@ async function seed(): Promise<void> {
       email: 'apostador1@test.com',
       role: UserRole.BETTOR
     });
-    console.log(`[Seed] ✅ Created bettor: ${bettor1.email}`);
+    console.log(`[Seed]  Created bettor: ${bettor1.email}`);
     
     const bettor2 = await UserRepository.create({
       email: 'apostador2@test.com',
       role: UserRole.BETTOR
     });
-    console.log(`[Seed] ✅ Created bettor: ${bettor2.email}`);
+    console.log(`[Seed]  Created bettor: ${bettor2.email}`);
     
     // Create fiscal user with password
     console.log('[Seed] Creating fiscal user with password...');
@@ -36,7 +36,7 @@ async function seed(): Promise<void> {
       role: UserRole.FISCAL,
       password: fiscalPassword
     });
-    console.log(`[Seed] ✅ Created fiscal: ${fiscal.email} (password: fiscal123)`);
+    console.log(`[Seed]  Created fiscal: ${fiscal.email} (password: fiscal123)`);
     
     // Create admin user with password
     console.log('[Seed] Creating admin user with password...');
@@ -46,16 +46,16 @@ async function seed(): Promise<void> {
       role: UserRole.ADMIN,
       password: adminPassword
     });
-    console.log(`[Seed] ✅ Created admin: ${admin.email} (password: admin123)`);
+    console.log(`[Seed]  Created admin: ${admin.email} (password: admin123)`);
     
     // 2. Load wallets
     console.log('[Seed] Loading wallets...');
     
     await WalletRepository.incrementBalance(bettor1.id, 1000);
-    console.log(`[Seed] ✅ Loaded $1000 to ${bettor1.email}`);
+    console.log(`[Seed]  Loaded $1000 to ${bettor1.email}`);
     
     await WalletRepository.incrementBalance(bettor2.id, 500);
-    console.log(`[Seed] ✅ Loaded $500 to ${bettor2.email}`);
+    console.log(`[Seed]  Loaded $500 to ${bettor2.email}`);
     
     // 3. Create events
     console.log('[Seed] Creating events...');
@@ -79,7 +79,7 @@ async function seed(): Promise<void> {
       draw: 3.20,
       away: 2.80
     });
-    console.log(`[Seed] ✅ Created live event: ${event1.home_team} vs ${event1.away_team} (odds: 2.50/3.20/2.80)`);
+    console.log(`[Seed]  Created live event: ${event1.home_team} vs ${event1.away_team} (odds: 2.50/3.20/2.80)`);
     
     const event2 = await EventRepository.create({
       externalId: 'evt_002',
@@ -96,7 +96,7 @@ async function seed(): Promise<void> {
       draw: 3.40,
       away: 2.20
     });
-    console.log(`[Seed] ✅ Created live event: ${event2.home_team} vs ${event2.away_team} (odds: 3.10/3.40/2.20)`);
+    console.log(`[Seed]  Created live event: ${event2.home_team} vs ${event2.away_team} (odds: 3.10/3.40/2.20)`);
     
     const event3 = await EventRepository.create({
       externalId: 'evt_003',
@@ -130,10 +130,10 @@ async function seed(): Promise<void> {
       draw: 3.80,
       away: 4.20
     });
-    console.log(`[Seed] ✅ Created upcoming event: ${event4.home_team} vs ${event4.away_team} (odds: 1.80/3.80/4.20)`);
+    console.log(`[Seed]  Created upcoming event: ${event4.home_team} vs ${event4.away_team} (odds: 1.80/3.80/4.20)`);
     
     // 4. Summary
-    console.log('\n[Seed] ✅ Seeding completed successfully!');
+    console.log('\n[Seed]  Seeding completed successfully!');
     console.log('\n=== SUMMARY ===');
     console.log('Users created: 4');
     console.log('  - apostador1@test.com (bettor, $1000)');
@@ -182,7 +182,7 @@ async function seed(): Promise<void> {
       console.log(`[Seed] ${status} Filter: ${filter.filterType}=${filter.filterValue}`);
     }
     
-    console.log('[Seed] ✅ All seeds completed successfully');
+    console.log('[Seed]  All seeds completed successfully');
     console.log('');
     console.log('Summary:');
     console.log(`  Users: ${[bettor1.email, bettor2.email, fiscal.email, admin.email].length}`);
@@ -193,7 +193,7 @@ async function seed(): Promise<void> {
     
     process.exit(0);
   } catch (error) {
-    console.error('[Seed] ❌ Error:', error);
+    console.error('[Seed]  Error:', error);
     process.exit(1);
   }
 }

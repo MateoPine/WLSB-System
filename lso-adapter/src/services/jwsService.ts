@@ -24,7 +24,7 @@ export class JWSService {
    * Initializes the service by loading the RSA keys
    */
   async initialize(): Promise<void> {
-    console.log('🔐 Initializing JWS Service...');
+    console.log(' Initializing JWS Service...');
 
     const privateKeyPath = process.env.PRIVATE_KEY_PATH || './keys/private.key';
     const publicKeyPath = process.env.PUBLIC_KEY_PATH || './keys/public.key';
@@ -35,17 +35,17 @@ export class JWSService {
         'utf-8'
       );
   this.privateKey = await jose.importPKCS8(privatePEM, 'RS256');
-  console.log('✅ Private key loaded');
+  console.log(' Private key loaded');
 
       const publicPEM = await fs.readFile(
         path.resolve(publicKeyPath),
         'utf-8'
       );
   this.publicKey = await jose.importSPKI(publicPEM, 'RS256');
-  console.log('✅ Public key loaded');
+  console.log(' Public key loaded');
 
     } catch (error) {
-      console.error('❌ Error loading RSA keys:');
+      console.error(' Error loading RSA keys:');
       if (error instanceof Error) {
         console.error(`   ${error.message}`);
       }

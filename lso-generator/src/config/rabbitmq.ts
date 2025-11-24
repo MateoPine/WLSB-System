@@ -30,45 +30,45 @@ class RabbitMQClient {
    */
   async connect(): Promise<void> {
     if (this.isConnected) {
-      console.log('⚠️  Already connected to RabbitMQ');
+      console.log('  Already connected to RabbitMQ');
       return;
     }
 
     const url = process.env.RABBITMQ_URL || 'amqp://localhost:5672';
-    console.log(`📡 Connecting to RabbitMQ: ${url}`);
+    console.log(` Connecting to RabbitMQ: ${url}`);
 
     try {
       const connection = await amqp.connect(url);
   this.connection = connection;
-  console.log('✅ Connection established');
+  console.log(' Connection established');
 
       const channel = await connection.createChannel();
   this.channel = channel;
-  console.log('✅ Channel created');
+  console.log(' Channel created');
 
       await channel.assertExchange(this.exchangeName, 'direct', { durable: true });
-      console.log(`✅ Exchange created: ${this.exchangeName} (type: direct)`);
+      console.log(` Exchange created: ${this.exchangeName} (type: direct)`);
 
       await channel.assertQueue(this.queueName, { durable: true });
-      console.log(`✅ Queue created: ${this.queueName}`);
+      console.log(` Queue created: ${this.queueName}`);
 
       await channel.bindQueue(this.queueName, this.exchangeName, 'fixtures');
-      console.log('✅ Queue bound with routing key "fixtures"');
+      console.log(' Queue bound with routing key "fixtures"');
 
       this.isConnected = true;
 
       connection.on('error', (err: Error) => {
-        console.error('❌ RabbitMQ connection error:', err);
+        console.error(' RabbitMQ connection error:', err);
         this.isConnected = false;
       });
 
       connection.on('close', () => {
-        console.log('👋 RabbitMQ connection closed');
+        console.log(' RabbitMQ connection closed');
         this.isConnected = false;
       });
 
     } catch (error) {
-      console.error('❌ Error connecting to RabbitMQ:', error);
+      console.error(' Error connecting to RabbitMQ:', error);
       throw error;
     }
   }
@@ -96,12 +96,12 @@ class RabbitMQClient {
       );
 
       if (published) {
-        console.log(`✅ Fixtures published to RabbitMQ (${fixtures.fixtures?.length || 0} events)`);
+        console.log(` Fixtures published to RabbitMQ (${fixtures.fixtures?.length || 0} events)`);
       }
 
       return published;
     } catch (error) {
-      console.error('❌ Error publishing fixtures:', error);
+      console.error(' Error publishing fixtures:', error);
       throw error;
     }
   }
@@ -129,12 +129,12 @@ class RabbitMQClient {
       );
 
       if (published) {
-        console.log(`✅ Odds update published to RabbitMQ (${update.odds?.length || 0} odds)`);
+        console.log(` Odds update published to RabbitMQ (${update.odds?.length || 0} odds)`);
       }
 
       return published;
     } catch (error) {
-      console.error('❌ Error publishing odds update:', error);
+      console.error(' Error publishing odds update:', error);
       throw error;
     }
   }
@@ -154,7 +154,7 @@ class RabbitMQClient {
     }
 
   this.isConnected = false;
-  console.log('👋 Disconnected from RabbitMQ');
+  console.log(' Disconnected from RabbitMQ');
   }
 
   /**

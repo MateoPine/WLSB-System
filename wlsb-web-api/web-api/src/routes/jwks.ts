@@ -21,7 +21,7 @@ router.get('/.well-known/jwks.json', async (req: Request, res: Response) => {
 
     // Verificar que existe el archivo JWK
     if (!fs.existsSync(jwkPath)) {
-      console.error('❌ JWK no encontrado. Ejecuta: npm run generate-keys');
+      console.error(' JWK no encontrado. Ejecuta: npm run generate-keys');
       res.status(500).json({
         error: 'JWKS not available',
         message: 'Public key not found. Run npm run generate-keys'
@@ -46,7 +46,7 @@ router.get('/.well-known/jwks.json', async (req: Request, res: Response) => {
       keys: [jwk]
     });
   } catch (error) {
-    console.error('❌ Error sirviendo JWKS:', error);
+    console.error(' Error sirviendo JWKS:', error);
     res.status(500).json({
       error: 'Failed to load JWKS',
       message: error instanceof Error ? error.message : 'Unknown error'

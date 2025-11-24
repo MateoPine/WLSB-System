@@ -23,7 +23,7 @@ export async function verifyJWS(
   res: Response,
   next: NextFunction
 ): Promise<void> {
-  console.log(`🔐 [verifyJWS] Verificando request: ${req.method} ${req.path}`);
+  console.log(` [verifyJWS] Verificando request: ${req.method} ${req.path}`);
   
   try {
     // 1. Extraer JWS del header Authorization
@@ -94,13 +94,13 @@ export async function verifyJWS(
         return;
       }
 
-      console.log(`🔐 Verificando JWS de ${issuerType} (kid: ${header.kid})`);
+      console.log(` Verificando JWS de ${issuerType} (kid: ${header.kid})`);
 
       // 4. Verificar firma con el servicio
       const verificationResult = await jwsVerificationService.verify(jws, issuerType);
 
       if (!verificationResult.valid) {
-        console.error(`❌ Verificación JWS falló: ${verificationResult.error}`);
+        console.error(` Verificación JWS falló: ${verificationResult.error}`);
         res.status(401).json({
           success: false,
           error: 'Invalid or expired JWS',
@@ -124,7 +124,7 @@ export async function verifyJWS(
       const exists = await redis.exists(replayKey);
 
       if (exists) {
-        console.warn(`⚠️  Replay attack detectado: ${jti} de ${issuerType}`);
+        console.warn(`  Replay attack detectado: ${jti} de ${issuerType}`);
         res.status(401).json({
           success: false,
           error: 'Replay attack detected',
@@ -141,13 +141,13 @@ export async function verifyJWS(
       req.userId = verificationResult.userId || verificationResult.payload.userId;
       req.issuer = issuerType;
 
-      console.log(`✅ JWS verificado: ${issuerType}, userId: ${req.userId}`);
+      console.log(` JWS verificado: ${issuerType}, userId: ${req.userId}`);
 
       // Continuar al handler
       next();
 
     } catch (error) {
-      console.error('❌ Error en middleware verifyJWS:', error);
+      console.error(' Error en middleware verifyJWS:', error);
       res.status(500).json({
         success: false,
         error: 'Internal server error during JWS verification',
@@ -155,7 +155,7 @@ export async function verifyJWS(
       });
     }
   } catch (error) {
-    console.error('❌ Error crítico en verifyJWS:', error);
+    console.error(' Error crítico en verifyJWS:', error);
     res.status(500).json({
       success: false,
       error: 'Internal server error',

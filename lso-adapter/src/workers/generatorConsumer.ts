@@ -102,13 +102,13 @@ function processFixtures(fixtures: any[]): { events: any[], odds: any[] } {
 
 async function startConsumer() {
   console.log('╔════════════════════════════════════════╗');
-  console.log('║   🎯 LSO Adapter - Generator Consumer ║');
+  console.log('║       LSO Adapter - Generator Consumer ║');
   console.log('╚════════════════════════════════════════╝\n');
 
   try {
-    console.log('🔑 Initializing JWS Service...');
+    console.log(' Initializing JWS Service...');
     await jwsService.initialize();
-    console.log('✅ JWS Service initialized successfully\n');
+    console.log(' JWS Service initialized successfully\n');
 
     await rabbitmqClient.connect();
 
@@ -120,9 +120,9 @@ async function startConsumer() {
     await channel.bindQueue(GENERATOR_QUEUE, GENERATOR_EXCHANGE, 'fixtures');
     await channel.bindQueue(GENERATOR_QUEUE, GENERATOR_EXCHANGE, 'odds_update');
 
-    console.log(`📡 Listening for fixtures from generator on: ${GENERATOR_QUEUE}`);
+    console.log(` Listening for fixtures from generator on: ${GENERATOR_QUEUE}`);
     console.log(`   Routing keys: fixtures, odds_update`);
-    console.log('⏳ Waiting for messages...\n');    await channel.prefetch(1);
+    console.log(' Waiting for messages...\n');    await channel.prefetch(1);
 
     await channel.consume(
       GENERATOR_QUEUE,
@@ -138,7 +138,7 @@ async function startConsumer() {
           const isFixtures = data.fixtures && Array.isArray(data.fixtures);
 
           if (isOddsUpdate) {
-            console.log(`\n📥 Received odds update: ${data.odds?.length || 0} odds`);
+            console.log(`\n Received odds update: ${data.odds?.length || 0} odds`);
             console.log(`   Update #${data.updateNumber} (${data.liveMatchesCount} live matches)`);
 
             // Process odds update directly through pipeline
@@ -158,24 +158,24 @@ async function startConsumer() {
             })));
 
             const result = await publisherService.publishAll(allEvents, allOdds);
-            console.log(`✅ Published: ${result.eventsPublished} events, ${result.oddsPublished} odds`);
+            console.log(` Published: ${result.eventsPublished} events, ${result.oddsPublished} odds`);
 
           } else if (isFixtures) {
-            console.log(`\n📥 Received: ${data.fixtures?.length || 0} fixtures`);
+            console.log(`\n Received: ${data.fixtures?.length || 0} fixtures`);
             console.log(`   Period: ${data.weekStart} → ${data.weekEnd}`);
 
             const { events: allEvents, odds: allOdds } = processFixtures(data.fixtures);
             const result = await publisherService.publishAll(allEvents, allOdds);
             
-            console.log(`✅ Published: ${result.eventsPublished} events, ${result.oddsPublished} odds`);
+            console.log(` Published: ${result.eventsPublished} events, ${result.oddsPublished} odds`);
           } else {
-            console.warn('⚠️  Unknown message format, skipping');
+            console.warn('  Unknown message format, skipping');
           }
 
           channel.ack(msg);
 
         } catch (error) {
-          console.error('❌ Error processing message:', error);
+          console.error(' Error processing message:', error);
 
           channel.nack(msg, false, true);
         }
@@ -185,23 +185,23 @@ async function startConsumer() {
       }
     );
 
-  console.log('✅ Consumer started successfully\n');
+  console.log(' Consumer started successfully\n');
 
   } catch (error) {
-    console.error('❌ Error starting consumer:', error);
+    console.error(' Error starting consumer:', error);
     process.exit(1);
   }
 }
 
 // Graceful shutdown
 process.on('SIGTERM', async () => {
-  console.log('\n👋 Shutting down consumer...');
+  console.log('\n Shutting down consumer...');
   await rabbitmqClient.disconnect();
   process.exit(0);
 });
 
 process.on('SIGINT', async () => {
-  console.log('\n👋 Shutting down consumer...');
+  console.log('\n Shutting down consumer...');
   await rabbitmqClient.disconnect();
   process.exit(0);
 });

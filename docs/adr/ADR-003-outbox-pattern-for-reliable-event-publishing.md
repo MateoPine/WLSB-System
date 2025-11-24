@@ -1,384 +1,148 @@
-# ADR-003: Outbox Pattern para Publicación Confiable de Eventos
+# ADR 3: Outbox Pattern para publicación confiable de eventos
 
 ## Estado
-**Aceptado** - 2025-11-07
+
+Aceptado – 2025-11-19
 
 ## Contexto
 
-El sistema WLSB necesita publicar eventos de negocio a RabbitMQ para:
-1. **Auditoría**: Logs inmutables en MongoDB (via `audit.#` routing pattern)
-2. **Notificaciones**: Mensajes a Slack sobre apuestas, wallets, reportes
-3. **Event Sourcing**: Reconstrucción de estado histórico
+El sistema WLSB multi-servicio (ver ADR-005 y ADR-008) necesita publicar eventos de negocio desde el **Core Service** hacia múltiples consumidores:
 
-### Problema: Dual-Write Inconsistency
+- **Audit Worker** → persiste eventos en MongoDB.
+- **Notification Service** → envía alertas a Slack (apuestas, wallets, rentabilidad).
+- **Web API** → empuja actualizaciones en tiempo real vía SSE (odds, resultados).
 
-El enfoque naive sería:
+Si el Core escribe en MySQL y luego publica directamente a RabbitMQ en dos pasos separados (dual write), aparecen problemas clásicos de sistemas distribuidos:
 
-```typescript
-async function placeBet(betData) {
-  // 1. Guardar en MySQL
-  const bet = await Bet.create(betData);
+1. **Pérdida de eventos si RabbitMQ está caído**: MySQL commitea, pero `publish()` falla → la apuesta existe, el evento no.
+2. **Crash post-commit**: se guarda la apuesta, el proceso muere antes de publicar → auditoría y notificaciones quedan incompletas.
+3. **Inconsistencia si se publica pero la transacción de MySQL hace rollback**: consumidores ven eventos que no corresponden a ninguna entidad real.
+4. **Orden no garantizado** para eventos de un mismo aggregate cuando hay varias réplicas de Core.
 
-  // 2. Publicar a RabbitMQ
-  await rabbitmq.publish('bet.placed', bet);
+El sistema requiere:
 
-  return bet;
-}
-```
-
-**¿Qué puede fallar?**
-
-#### Escenario 1: RabbitMQ caído
-```
-✅ MySQL: Bet guardada
-❌ RabbitMQ: Conexión rechazada
-→ Evento perdido, MongoDB sin audit log, Slack sin notificación
-```
-
-#### Escenario 2: Crash después de MySQL commit
-```
-✅ MySQL: Transacción commiteada
-💥 App crash antes de publish
-❌ RabbitMQ: Evento nunca enviado
-→ Inconsistencia: bet existe pero no hay eventos
-```
-
-#### Escenario 3: Publish exitoso pero MySQL rollback
-```
-✅ RabbitMQ: Evento publicado
-❌ MySQL: Validation error, rollback
-→ Inconsistencia: evento de apuesta sin apuesta real
-```
-
-### Requisitos
-
-- **Atomicidad**: Operación de negocio + evento deben ser atómicos
-- **Garantía de entrega**: Si la operación se persiste, el evento DEBE publicarse (at-least-once)
-- **Orden**: Eventos deben publicarse en orden FIFO por aggregate
-- **Resiliencia**: Si RabbitMQ está caído, eventos se acumulan y publican cuando vuelve
-- **Idempotencia**: Consumidores deben tolerar duplicados (anti-replay patterns)
+- Atomicidad entre operación de negocio y generación del evento.
+- Garantía de **at-least-once**: si la operación persiste, el evento debe publicarse eventualmente.
+- Orden razonable por aggregate (p. ej. todos los eventos de una misma apuesta en orden cronológico).
+- Resiliencia ante caídas temporales de RabbitMQ, sin detener el flujo de negocio.
 
 ## Decisión
 
-**Implementar Outbox Pattern con tabla transaccional y worker de publicación**
+Implementar el **Outbox Pattern** en el Core:
 
-### Arquitectura
+- Introducir una tabla `outbox` en la misma base MySQL que las entidades de negocio.
+- Insertar un registro en `outbox` dentro de la **misma transacción** que opera sobre `bets`, `wallets`, `events`, etc.
+- Ejecutar un **Outbox Publisher Worker** que, periódicamente (p. ej. cada 3 segundos), lee los eventos pendientes, los publica en RabbitMQ y marca su `published_at`.
 
-```
-┌─────────────────────────────────────────────┐
-│          Business Transaction               │
-│  (Single MySQL Transaction - ACID)          │
-├─────────────────────────────────────────────┤
-│                                             │
-│  1. INSERT INTO bets (...)                  │
-│  2. INSERT INTO outbox (                    │
-│       aggregate_id = bet.id,                │
-│       event_type = 'bet.placed',            │
-│       payload = {...}                       │
-│     )                                       │
-│                                             │
-│  COMMIT;  ← Todo-o-nada                     │
-└─────────────────────────────────────────────┘
-              ↓
-    ┌─────────────────┐
-    │ Outbox Worker   │ (Polling cada 5s)
-    │ (Background)    │
-    └────────┬────────┘
-             ↓
-    SELECT * FROM outbox
-    WHERE published_at IS NULL
-    ORDER BY created_at
-    LIMIT 100
-             ↓
-    ┌────────────────┐
-    │   RabbitMQ     │
-    │  (Exchange:    │
-    │   events.topic)│
-    └────────┬───────┘
-             ↓
-    UPDATE outbox
-    SET published_at = NOW()
-    WHERE id = ?
-```
+### Diseño adoptado
 
-### Componentes Implementados
+1. **Tabla `outbox` transaccional**
 
-#### 1. Tabla Outbox (MySQL)
+   Tabla en MySQL que actúa como cola de salida:
 
-```sql
-CREATE TABLE outbox (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  aggregate_id VARCHAR(255) NOT NULL,      --bet.id, wallet.id, etc.
-  event_type VARCHAR(100) NOT NULL,        -- 'bet.placed', 'wallet.loaded'
-  payload JSON NOT NULL,                   -- Event data
-  published_at DATETIME DEFAULT NULL,      -- NULL = pending
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+   - `aggregate_type`, `aggregate_id`: identifican el agregado de dominio (bet, wallet, event…).
+   - `event_type`: tipo de evento de dominio (`audit.bet.placed`, `notification.week.report`, `odds.updated`, etc.).
+   - `payload`: JSON con el evento serializado.
+   - `created_at`: fecha de creación.
+   - `published_at`: `NULL` mientras está pendiente; se completa al publicarse.
 
-  INDEX idx_pending (published_at, created_at),
-  INDEX idx_aggregate (aggregate_id)
-);
-```
+2. **Inserción en la misma transacción de negocio**
 
-**Archivo**: `wlsb-core/src/models/Outbox.ts`
+   En cada operación crítica (crear apuesta, cargar saldo, setear resultado):
 
-#### 2. OutboxRepository (Data Access)
+   - Se ejecutan las operaciones de dominio sobre MySQL (INSERT/UPDATE).
+   - Se inserta un registro en `outbox` con el evento correspondiente.
+   - **Todo commitea o rollbackea junto**: si falla algo, ni la operación ni el evento quedan persistidos.
 
-```typescript
-class OutboxRepository {
-  // Crear evento dentro de transacción
-  static async create(event: OutboxEvent, transaction: Transaction) {
-    return Outbox.create({
-      aggregateId: event.aggregateId,
-      eventType: event.eventType,
-      payload: event.payload
-    }, { transaction });
-  }
+3. **Worker de publicación (`outboxPublisher`)**
 
-  // Buscar eventos pendientes
-  static async findPending(limit: number) {
-    return Outbox.findAll({
-      where: { publishedAt: null },
-      order: [['createdAt', 'ASC']],
-      limit
-    });
-  }
+   Proceso en background que:
 
-  // Marcar como publicado
-  static async markAsPublished(id: number) {
-    return Outbox.update(
-      { publishedAt: new Date() },
-      { where: { id } }
-    );
-  }
-}
-```
+   - Lee periódicamente los registros con `published_at IS NULL`, ordenados por `created_at`.
+   - Publica cada evento a RabbitMQ (exchange `events.topic`) usando `event_type` como routing key.
+   - Actualiza `published_at` al publicarse correctamente.
+   - Si la publicación falla (RabbitMQ caído, error de red), deja el registro como pendiente para reintento posterior.
 
-**Archivo**: `wlsb-core/src/repositories/OutboxRepository.ts`
+4. **Eventos de dominio publicados**
 
-#### 3. Outbox Publisher Worker
+   Algunos ejemplos:
 
-```typescript
-async function publishPendingEvents() {
-  const events = await OutboxRepository.findPending(100);
+   - `audit.bet.placed`, `audit.bet.won`, `audit.bet.lost`, `audit.wallet.loaded`, `audit.result.set` → consumidos por Audit Worker.
+   - `notification.profitability.report`, `notification.week.report`, `notification.bet.placed`, `notification.wallet.loaded` → consumidos por Notification Service.
+   - `odds.updated`, `result.set` → consumidos por Web API para broadcast vía SSE.
 
-  for (const event of events) {
-    try {
-      // Publicar a RabbitMQ
-      await rabbitmqClient.publish(
-        event.eventType,
-        event.payload
-      );
+De esta forma, mientras MySQL esté disponible, el sistema puede seguir aceptando operaciones de negocio, incluso si RabbitMQ está temporalmente caído: los eventos quedan en `outbox` y se publican cuando el broker vuelve a estar operativo.
 
-      // Marcar como publicado
-      await OutboxRepository.markAsPublished(event.id);
+## Alternativas consideradas
 
-    } catch (error) {
-      console.error(`Error publishing event ${event.id}:`, error);
-      // Continuar con el siguiente (retry en próximo ciclo)
-    }
-  }
-}
+### 1. Dual write (MySQL + RabbitMQ directo)
 
-// Polling cada 5 segundos
-setInterval(publishPendingEvents, 5000);
-```
+**Descripción:** ejecutar la transacción en MySQL y, después del commit, llamar a `RabbitMQ.publish()`.
 
-**Archivo**: `wlsb-core/src/workers/outboxPublisher.ts`
+**Problemas:**
 
-#### 4. Uso en Servicios
+- Puede haber apuesta sin evento (RabbitMQ caído o crash post-commit).
+- Puede haber evento sin entidad (publicar y luego rollback).
+- Cada servicio que produce eventos debería implementar su propia lógica de retry y almacenamiento temporal.
+- Con varias réplicas de Core, el orden entre eventos del mismo aggregate no está controlado.
 
-```typescript
-async function placeBet(betData: CreateBetDto) {
-  // Transacción MySQL
-  return sequelize.transaction(async (t) => {
-    // 1. Operación de negocio
-    const bet = await Bet.create(betData, { transaction: t });
+**Resultado:** Rechazada por inconsistencia y complejidad repartida en todos los servicios.
 
-    // 2. Registrar evento en outbox (misma transacción!)
-    await OutboxRepository.create({
-      aggregateId: bet.id,
-      eventType: 'bet.placed',
-      payload: {
-        betId: bet.id,
-        userId: bet.userId,
-        amount: bet.amount,
-        // ...
-      }
-    }, t);
+### 2. Two-Phase Commit (2PC) MySQL + RabbitMQ
 
-    // 3. COMMIT atomico de ambas operaciones
-    return bet;
-  });
-}
-```
+**Descripción:** coordinar una transacción distribuida entre MySQL y RabbitMQ.
 
-**Archivo**: `wlsb-core/src/services/BetService.ts`
+**Problemas:**
 
-## Alternativas Consideradas
+- RabbitMQ no soporta 2PC real con MySQL.
+- Introducir un transaction coordinator añade otro SPOF y mucha complejidad operativa.
+- Penaliza el rendimiento de cada transacción (más round-trips, locks más largos).
 
-### Alternativa 1: Publicación Directa (No Pattern)
+**Resultado:** Rechazada por inviabilidad técnica y sobrecarga para el contexto del proyecto.
 
-```typescript
-// ❌ Dual-write problem
-await Bet.create(betData);
-await rabbitmq.publish('bet.placed', data);
-```
+### 3. Event Sourcing / Event Store dedicado
 
-**Rechazada por**:
-- ❌ **No atómico**: MySQL y RabbitMQ son 2 sistemas distribuidos
-- ❌ **Eventos perdidos**: Si RabbitMQ está caído, evento se pierde
-- ❌ **Inconsistencia**: Commit puede fallar después de publish
-- ❌ **Sin retry**: Requiere lógica de reintentos en cada servicio
+**Descripción:** usar un event store (Kafka, EventStoreDB) como fuente de verdad y derivar el estado de MySQL como proyección.
 
-### Alternativa 2: Two-Phase Commit (2PC)
+**Problemas:**
 
-```typescript
-// Fase 1: Prepare
-await mysql.prepare(transaction);
-await rabbitmq.prepare(message);
+- Exige cambiar el modelo mental y la arquitectura completa (event-first).
+- Requiere más infraestructura crítica (nuevo datastore, proyecciones, snapshots, etc.).
+- Sobredimensionado para el alcance y volumen de WLSB.
 
-// Fase 2: Commit
-await mysql.commit();
-await rabbitmq.commit();
-```
+**Resultado:** Rechazada; se mantiene MySQL como fuente de verdad (ver ADR-013).
 
-**Rechazada por**:
-- ❌ **RabbitMQ no soporta 2PC**: No tiene protocolo de preparación
-- ❌ **Complejidad extrema**: Coordinador de transacciones necesario
-- ❌ **Performance pobre**: Bloqueos distribuidos
-- ❌ **Punto único de falla**: Coordinador es SPOF
+### 4. Change Data Capture (CDC) con Debezium
 
-### Alternativa 3: Event Store Dedicado
+**Descripción:** capturar cambios en el binlog de MySQL y convertirlos en eventos.
 
-```typescript
-// Event Sourcing store (EventStoreDB, Kafka)
-await eventStore.append('bet-stream', event);
-```
+**Problemas:**
 
-**Rechazada por**:
-- ❌ **Inversión de flujo**: Event Store se vuelve fuente de verdad, no MySQL
-- ❌ **Requiere proyecciones**: Vistas materializadas para queries
-- ❌ **Sobrecarga**: Infraestructura adicional (EventStoreDB, Kafka)
-- ❌ **Curva de aprendizaje**: Paradigma completamente diferente
+- Requiere Kafka, Kafka Connect, Debezium y configuración compleja.
+- Los cambios son de bajo nivel (row-level), no eventos de dominio; hay que transformarlos.
+- Latencia y operatividad desproporcionadas para el volumen actual.
 
-### Alternativa 4: Change Data Capture (CDC)
-
-```typescript
-// Debezium captura cambios del binlog de MySQL
-// → Publica a Kafka → Consumers
-```
-
-**Rechazada por**:
-- ❌ **Dependencia de Kafka**: Infraestructura pesada para el volumen actual
-- ❌ **Complejidad operacional**: Debezium, Kafka Connect, schemas
-- ❌ **No control del formato**: Eventos son cambios de BD, no eventos de dominio
-- ❌ **Latencia**: Procesamiento del binlog agrega delay
+**Resultado:** Rechazada; no se justifica para este proyecto académico.
 
 ## Consecuencias
 
-### Positivas ✅
+### Positivas
 
-1. **Garantía de entrega (at-least-once)**:
-   - Si el bet se guarda, el evento SIEMPRE se publicará
-   - Worker reintenta indefinidamente hasta éxito
+- **Atomicidad fuerte:** La operación de negocio y la creación del evento forman parte de la misma transacción ACID de MySQL. No hay modo de que exista una apuesta sin su evento o al revés.
+- **At-least-once delivery:** Mientras el registro siga en `outbox` con `published_at = NULL`, el worker seguirá intentando publicarlo. Si RabbitMQ se cae y luego vuelve, los eventos acumulados se envían en bloque.
+- **Aislamiento de la complejidad:** Toda la lógica de publicación confiable vive en el Core y en un único worker. Otros servicios se limitan a consumir de RabbitMQ.
+- **Desacoplamiento temporal:** El Core no depende del tiempo de respuesta de RabbitMQ ni de los consumidores para completar la operación de negocio.
+- **Observabilidad simple:** El número de eventos pendientes (`COUNT(*) FROM outbox WHERE published_at IS NULL`) se expone como métrica en `/metrics` (ver ADR-014) y permite detectar rápidamente problemas de publicación.
 
-2. **Atomicidad ACID**:
-   - Una sola transacción MySQL para operación + evento
-   - Todo-o-nada: no puede haber bet sin evento en outbox
+### Negativas
 
-3. **Resiliencia a fallos de RabbitMQ**:
-   - Si RabbitMQ está caído, eventos se acumulan en outbox
-   - Cuando vuelve, worker vacía la cola pendiente
-
-4. **Orden garantizado**:
-   - Eventos se publican en orden FIFO (ORDER BY created_at)
-   - Importante para reconstrucción de estado
-
-5. **Simplicidad**:
-   - No requiere infraestructura adicional (Event Store, Kafka)
-   - Solo una tabla MySQL y un worker simple
-
-6. **Debugging fácil**:
-   - Tabla outbox muestra todos los eventos pendientes
-   - `SELECT * FROM outbox WHERE published_at IS NULL`
-
-### Negativas ❌
-
-1. **Latencia en publicación**:
-   - Delay de hasta 5 segundos (polling interval)
-   - No es "verdadero tiempo real"
-   - **Aceptable para nuestro caso**: Notificaciones no requieren <1s
-
-2. **Duplicados posibles**:
-   - Worker puede crashear después de publish pero antes de UPDATE
-   - Requiere idempotencia en consumidores
-   - **Mitigado**: Anti-replay pattern con JTI en consumers
-
-3. **Polling overhead**:
-   - Query cada 5 segundos incluso sin eventos
-   - **Mitigado**: Índice en `(published_at, created_at)` hace query rápido (<5ms)
-
-4. **Tabla crece indefinidamente**:
-   - Outbox acumula eventos publicados
-   - **Mitigado**: Job de cleanup semanal (DELETE WHERE published_at < NOW() - 30 days)
-
-5. **Worker es SPOF**:
-   - Si worker crashea, eventos no se publican
-   - **Mitigado**: Restart policy en Docker Compose (`restart: unless-stopped`)
-
-### Mitigaciones Implementadas
-
-```yaml
-# docker-compose.yml
-core:
-  environment:
-    OUTBOX_ENABLED: true
-  restart: unless-stopped  # Auto-restart si worker crashea
-  healthcheck:
-    test: ["CMD", "node", "-e", "..."]
-```
-
-```typescript
-// outboxPublisher.ts
-process.on('SIGTERM', async () => {
-  console.log('Graceful shutdown - finishing current batch...');
-  // No aceptar nuevos eventos pero terminar batch actual
-});
-```
-
-## Trade-offs Aceptados
-
-| Requisito | Outbox Pattern | Alternativa |
-|-----------|----------------|-------------|
-| Atomicidad | ✅ ACID MySQL | ❌ 2PC complejo |
-| Latencia | ⚠️ ~5s delay | ✅ <100ms directo |
-| Garantía entrega | ✅ At-least-once | ❌ Best-effort |
-| Complejidad | ✅ Simple (1 tabla) | ❌ Event Store/CDC |
-| Duplicados | ⚠️ Posibles | ⚠️ También posibles |
-| Orden | ✅ FIFO | ❌ No garantizado |
-
-**Conclusión**: El delay de 5 segundos es aceptable dado que priorizamos **confiabilidad sobre latencia** en eventos de auditoría y notificaciones.
-
-## Referencias
-
-- [Transactional Outbox Pattern - Microservices.io](https://microservices.io/patterns/data/transactional-outbox.html)
-- [Outbox Pattern - Chris Richardson](https://www.christianposta.com/blog/microservices-patterns-transactional-outbox/)
-- [Exactly-once Delivery - Kafka](https://www.confluent.io/blog/exactly-once-semantics-are-possible-heres-how-apache-kafka-does-it/)
-- Código fuente:
-  - `wlsb-core/src/models/Outbox.ts`
-  - `wlsb-core/src/repositories/OutboxRepository.ts`
-  - `wlsb-core/src/workers/outboxPublisher.ts`
-  - `wlsb-core/src/services/BetService.ts` (línea 45-60)
-
-## Notas
-
-- Este patrón es fundamental para garantizar consistencia eventual entre MySQL y RabbitMQ
-- Complementa el patrón de Polyglot Persistence (ver ADR-002)
-- La duplicación parcial de datos entre Outbox (MySQL) y AuditLog (MongoDB) es intencional (ver ADR-011)
-- Worker configurado con `OUTBOX_ENABLED=true` en docker-compose.yml
+- **Latencia añadida en eventos asíncronos:** Los eventos no se publican “al milisegundo”; dependen del intervalo del worker (p. ej. hasta ~3s de delay). Aceptable para auditoría y notificaciones, no tanto para casos de “tiempo real duro”.
+- **Posibles duplicados:** Es un sistema **at-least-once**, no exactly-once. Si el worker crashea después de publicar pero antes de marcar `published_at`, el evento puede enviarse dos veces. Los consumidores deben ser idempotentes.
+- **Carga de mantenimiento de la tabla `outbox`:** Sin tareas de limpieza, la tabla crecería indefinidamente. Es necesario definir políticas de purge/archivado (p. ej. borrar eventos antiguos de más de X días).
+- **Nuevo SPOF lógico (worker de outbox):** Si el Outbox Publisher está caído, las operaciones de negocio siguen funcionando, pero los eventos dejan de salir hacia RabbitMQ. Hay que monitorizarlo y reiniciarlo automáticamente (Docker `restart: unless-stopped` + métricas).
 
 ---
 
-**Última actualización**: 2025-11-07
-**Autor**: Equipo WLSB
-**Estado**: Aceptado
+**Última actualización:** 2025-11-19  
+**Autor:** Equipo WLSB  
+**Estado:** Aceptado

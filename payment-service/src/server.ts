@@ -43,7 +43,7 @@ app.get('/', (req: Request, res: Response) => {
 
 // Error handling middleware
 app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
-  console.error('[Server] ❌ Unhandled error:', err);
+  console.error('[Server]  Unhandled error:', err);
   res.status(500).json({
     success: false,
     error: 'Internal server error',
@@ -53,13 +53,13 @@ app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
 
 // Graceful shutdown
 const shutdown = async () => {
-  console.log('\n[Server] 🛑 Shutting down gracefully...');
+  console.log('\n[Server]  Shutting down gracefully...');
   
   try {
     await redisClient.quit();
-    console.log('[Server] ✅ Redis connection closed');
+    console.log('[Server]  Redis connection closed');
   } catch (error) {
-    console.error('[Server] ❌ Error closing Redis:', error);
+    console.error('[Server]  Error closing Redis:', error);
   }
   
   process.exit(0);
@@ -85,14 +85,14 @@ const startServer = async () => {
     });
 
     app.listen(PORT, () => {
-      console.log(`[Server] 🚀 Payment Service running on port ${PORT}`);
-      console.log(`[Server] 📍 Endpoints:`);
+      console.log(`[Server]  Payment Service running on port ${PORT}`);
+      console.log(`[Server]  Endpoints:`);
       console.log(`[Server]    - POST /payment/token`);
       console.log(`[Server]    - POST /payment/charge`);
       console.log(`[Server]    - GET /payment/health`);
     });
   } catch (error) {
-    console.error('[Server] ❌ Failed to start server:', error);
+    console.error('[Server]  Failed to start server:', error);
     process.exit(1);
   }
 };
